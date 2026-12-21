@@ -87,5 +87,9 @@ export function createLimiters(enabled: boolean, internalKey?: string): Limiters
       message: 'Too many emails requested. Try again in 15 minutes.',
       keyPart: bodyField('email'),
     }),
+    coupon: buildLimiter({
+      ...RATE_LIMITS.coupon,
+      message: 'Too many coupon attempts. Try again in 15 minutes.',
+    }),
   };
 }

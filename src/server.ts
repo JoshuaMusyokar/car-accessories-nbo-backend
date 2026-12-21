@@ -5,15 +5,19 @@ import { env } from './config/env.ts';
 import { logger } from './lib/logger.ts';
 import { prisma } from './lib/prisma.ts';
 import { pruneExpiredAuthData } from './modules/auth/session.service.ts';
+import { pruneExpiredCarts } from './modules/cart/cart.service.ts';
 
 const SHUTDOWN_TIMEOUT_MS = 15_000;
 const DAY_MS = 86_400_000;
 
-/** Deletes long-expired sessions and email tokens; failures are logged, never fatal. */
+/** Deletes long-expired sessions, email tokens and guest carts; failures are logged, never fatal. */
 function pruneAuthData() {
   pruneExpiredAuthData()
     .then((removed) => logger.info(removed, 'Pruned expired auth data'))
     .catch((err: unknown) => logger.error({ err }, 'Pruning auth data failed'));
+  pruneExpiredCarts()
+    .then((carts) => logger.info({ carts }, 'Pruned expired guest carts'))
+    .catch((err: unknown) => logger.error({ err }, 'Pruning guest carts failed'));
 }
 
 async function main() {

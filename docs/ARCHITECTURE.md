@@ -207,6 +207,30 @@ always filters by their own `userId`; a wrong ID answers 404, never 403, so IDs 
 - **Audit**: every catalogue, image and stock write is in the audit log with before/after values.
 - **Views**: `POST /products/:slug/view` counts once per IP per 30 minutes (in memory) and feeds the `popular` sort.
 
+### Cart, wishlist and coupons
+
+- **Guest carts**: the first `POST /cart/items` without a token creates a cart and returns `cartToken` (random,
+  stored hashed). The storefront keeps it (e.g. localStorage) and sends it back in the `x-cart-token` header. A guest
+  cart expires 30 days after its last change and is pruned daily.
+- **Customer carts**: with a storefront Bearer token the cart belongs to the customer. If a guest token is sent too,
+  the guest cart is merged once and deleted: for a product in both, the larger quantity wins; the customer's own
+  coupon wins, otherwise the guest coupon is taken over. `cartToken` is then `null`, so the client can drop it.
+- **Live prices**: cart lines store only quantity. Every response re-reads price, discount and stock and flags
+  lines as `UNAVAILABLE`, `OUT_OF_STOCK` or `INSUFFICIENT_STOCK`; `canCheckout` is false while any line has an
+  issue. Adding or raising a quantity beyond stock is refused (409); lowering is always allowed. Limits: 99 per
+  line, 50 lines. Cart rows are locked (`FOR UPDATE`) while they change, so parallel adds cannot overshoot stock.
+- **Free-delivery nudge**: `freeDeliveryThreshold` and `amountToFreeDelivery` come from store settings.
+- **Coupons**: `POST /cart/coupon` (rate limited, 20 per 15 min per IP) previews a code against the cart: active,
+  inside its window, under its total and per-customer limits ("sign in to use" for guests on per-customer
+  coupons), above its minimum spend. Percentage (capped by `maxDiscount`), fixed amount or free delivery; never more
+  than the subtotal. A code that stops qualifying stays on the cart with `valid: false` and a message. Checkout
+  (Phase 6) re-checks it inside the order transaction and records the redemption.
+- **Coupon admin** (`/admin/coupons`, Super Admin and Admin): CRUD with usage totals; a used coupon cannot change
+  its code or be deleted (deactivate it instead).
+- **Wishlist** (`/wishlist`, signed-in customers): save/remove are idempotent `PUT`/`DELETE` and return the saved
+  ids, `GET /wishlist/ids` lets cards show hearts cheaply, `POST /wishlist/merge` folds in hearts saved while signed
+  out. Up to 200 items; products that leave the shop are hidden.
+
 ### Mobile-first decisions (the storefront is used mostly on phones)
 
 - **Lean list payloads**: product cards return only what a card shows (name, slug, price, discount, rating,
@@ -374,9 +398,14 @@ car-accessories-nbo-backend/
 - [x] Tests: 58 new (pricing, storage, categories, brands, vehicles, storefront and admin products, images,
       inventory and alerts)
 
-### Phase 5 — Shopping cart and wishlist
+### Phase 5 — Shopping cart and wishlist ✅
 
-- [ ] Guest + customer carts, merge on login, live pricing/availability, coupon preview; wishlist
+- [x] Guest carts (hashed token, 30-day expiry) and customer carts, merge on sign-in
+- [x] Live pricing and availability with per-line issues, locked stock checks, free-delivery nudge
+- [x] Coupon preview on the cart (rate limited) and coupon admin for Super Admin/Admin
+- [x] Wishlist with idempotent save/remove, ids endpoint and sign-in merge
+- [x] Tests: 22 new (coupon rules and admin, guest and customer carts, merge, concurrency, coupon limits,
+      wishlist)
 
 ### Phase 6 — Checkout and order management
 

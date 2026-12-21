@@ -108,6 +108,14 @@ Full design: [docs/ARCHITECTURE.md › Authentication](docs/ARCHITECTURE.md#auth
 
 Full rules: [docs/ARCHITECTURE.md › Catalogue](docs/ARCHITECTURE.md#catalogue).
 
+## Cart, wishlist and coupons (summary)
+
+- `/api/v1/cart`: guests get a `cartToken` and send it back in `x-cart-token`; signing in merges the guest cart.
+  Prices and stock are read live on every call; `POST /cart/coupon` previews a coupon.
+- `/api/v1/wishlist`: signed-in customers only. Coupons are managed at `/api/v1/admin/coupons`.
+
+Full rules: [docs/ARCHITECTURE.md › Cart, wishlist and coupons](docs/ARCHITECTURE.md#cart-wishlist-and-coupons).
+
 ## API conventions
 
 - Base path `/api/v1`. Success: `{ "success": true, "data": …, "meta"?: { page, limit, total, totalPages } }`.

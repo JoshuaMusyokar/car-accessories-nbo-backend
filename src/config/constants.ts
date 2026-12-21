@@ -32,6 +32,8 @@ export const RATE_LIMITS = {
   register: { windowMs: 60 * 60_000, limit: 20 },
   /** Forgot password / resend verification, per IP + email. */
   accountEmail: { windowMs: 15 * 60_000, limit: 5 },
+  /** Coupon code attempts, per IP: stops guessing codes without bothering real shoppers. */
+  coupon: { windowMs: 15 * 60_000, limit: 20 },
 } as const;
 
 export const CACHE_HEADERS = {
@@ -93,3 +95,15 @@ export const CATALOG = {
   /** A product view from the same IP is counted once per window. */
   viewDebounceMs: 30 * 60_000,
 } as const;
+
+export const CART = {
+  /** Guest carts expire after this long without a change (sliding). */
+  guestTtlMs: 30 * 86_400_000,
+  /** Per line: a shop limit, not stock (stock is checked separately). */
+  maxQuantity: 99,
+  maxLines: 50,
+  /** Header the storefront sends with the guest cart token it was given. */
+  tokenHeader: 'x-cart-token',
+} as const;
+
+export const WISHLIST = { maxItems: 200 } as const;

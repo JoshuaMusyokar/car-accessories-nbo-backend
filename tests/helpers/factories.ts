@@ -120,3 +120,23 @@ export async function createUser(
 export const createCustomer = () => createUser({ role: 'CUSTOMER' });
 export const createStaff = (role: UserRole = 'SUPER_ADMIN', status: UserStatus = 'ACTIVE') =>
   createUser({ role, status });
+
+export async function createCoupon(
+  overrides: Partial<{
+    code: string;
+    type: 'PERCENTAGE' | 'FIXED_AMOUNT' | 'FREE_DELIVERY';
+    value: number;
+    minSubtotal: number | null;
+    maxDiscount: number | null;
+    startsAt: Date | null;
+    endsAt: Date | null;
+    usageLimit: number | null;
+    perCustomerLimit: number | null;
+    usedCount: number;
+    isActive: boolean;
+  }> = {},
+) {
+  return prisma.coupon.create({
+    data: { code: `SAVE${next().toUpperCase()}`, type: 'PERCENTAGE', value: 10, ...overrides },
+  });
+}

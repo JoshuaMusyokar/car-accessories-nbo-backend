@@ -79,6 +79,23 @@ export const optionalAuth: RequestHandler = (req, _res, next) => {
 };
 
 /**
+ * Shopper routes (wishlist): a storefront session. Admin-app tokens are
+ * refused so a staff dashboard session never silently becomes a shopper.
+ */
+export const requireShopper: RequestHandler = (req, _res, next) => {
+  const user = verifyAccessToken(bearer(req));
+  if (user.client !== 'STOREFRONT') throw unauthorized('Sign in to the shop');
+  req.user = user;
+  next();
+};
+
+/** Like requireShopper, but a request without a token carries on as a guest (cart). */
+export const optionalShopper: RequestHandler = (req, res, next) => {
+  if (!req.headers.authorization?.startsWith('Bearer ')) return next();
+  requireShopper(req, res, next);
+};
+
+/**
  * Staff routes. Requires an admin-app token, then re-checks the database on
  * every request so that logging out, disabling an account or changing a role
  * takes effect immediately rather than when the access token expires.
