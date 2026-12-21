@@ -69,7 +69,7 @@ Rules:
 | `auth`               | register, login (email **or** phone), refresh, logout, verify email, forgot/reset password, change password |
 | `users`              | admin: staff accounts and roles (Super Admin only), activate/deactivate                                     |
 | `addresses`          | the customer's delivery address book (`/account/addresses`), zone matched from county and town              |
-| `customers`          | admin customer list and order history (Phase 9)                                                             |
+| `customers`          | admin customer list, details, order history, suspend/reactivate                                             |
 | `catalog/categories` | category tree (parent/child), public + admin CRUD                                                           |
 | `catalog/brands`     | product brands (e.g. Baseus, 3M), public + admin CRUD                                                       |
 | `catalog/vehicles`   | vehicle makes/models for "fits your car" accessories (fitment filter)                                       |
@@ -85,7 +85,8 @@ Rules:
 | `reviews`            | ratings and reviews with moderation, rating aggregates on products                                          |
 | `notifications`      | in-app notifications (staff and customers) + email                                                          |
 | `audit`              | audit log of every administrative write                                                                     |
-| `settings`           | store settings singleton (contacts, payment instructions, delivery and order rules) + homepage banners      |
+| `settings`           | store settings singleton (contacts, payment instructions, delivery and order rules)                         |
+| `banners` / `home`   | homepage banners and the one-call `GET /home` payload                                                       |
 | `reports`            | dashboard stats, sales/revenue, best sellers, low stock, monthly statistics                                 |
 | `system`             | API info, health                                                                                            |
 
@@ -99,7 +100,7 @@ Rules:
 | `/account`, `/orders`, `/wishlist`, `/reviews` (POST)                                                                | signed-in customer, own data only |                                                                                                                 |
 | `/admin/auth`                                                                                                        | staff                             | admin sign-in, refresh, sign-out (separate cookie)                                                              |
 | `/admin/*`                                                                                                           | staff, by role                    | products, inventory, orders (incl. marking paid), customers, coupons, delivery, reviews, settings, users, audit |
-| `/reports/*`                                                                                                         | Super Admin, Admin                | dashboard, revenue, best sellers                                                                                |
+| `/reports/*`                                                                                                         | staff, by role                    | dashboard, sales, best sellers, monthly, stock, customers                                                       |
 
 Health: `GET /health` (DB ping). Docs: `GET /api/docs` (admin login required in production).
 
@@ -300,6 +301,48 @@ always filters by their own `userId`; a wrong ID answers 404, never 403, so IDs 
   PENDING → DELIVERED (collected, once the order is ready). For a cancelled or refunded order only RETURNED is
   possible; cancelling the order is what restocks it. Moving the order itself (Phase 6) keeps the delivery in
   step the other way.
+
+### Administration and analytics
+
+- **Settings** (`/admin/settings`; all staff read, Super Admin and Admin change): store name, contacts, address,
+  opening hours, social links, WhatsApp number, payment instructions, guest checkout, pickup, free-delivery
+  threshold, which statuses customers may cancel, order-alert email, low-stock default, SEO defaults and homepage
+  highlights. `PATCH` is partial and strict; phones are normalised. Logo: `POST/DELETE /admin/settings/logo`.
+  The storefront reads `GET /settings/public` (cacheable), which leaves out internal fields (alert email,
+  low-stock default, cancellation rules).
+- **Banners** (`/admin/banners`, catalogue staff): HERO and PROMO placements, desktop and mobile images, a CTA
+  link (a site path or an https URL), an optional live window, reorder per placement.
+- **Home** (`GET /home`, cacheable): one call for the storefront home page on a phone: live hero and promo
+  banners, featured categories and brands that have products, and 8-item in-stock rails (featured, best sellers,
+  new arrivals, on sale), plus highlights.
+- **Notifications**: the same API for customers (`/notifications`) and staff (`/admin/notifications`): paged list
+  with the unread count in `meta`, `GET /unread-count` for the badge, mark one or all read, delete one, clear read.
+  Read notifications older than 90 days are pruned daily.
+- **Reviews**: any signed-in customer may review a product once (`POST /reviews`, 409 after that); a delivered
+  order containing it marks the review _verified purchase_. Reviews start PENDING and notify catalogue staff;
+  editing sends a review back to PENDING. Public `GET /products/:slug/reviews` shows approved reviews only, with
+  the author as "Wanjiru K." (never full name or email), sorting, a star filter and a summary (average, count,
+  1–5 distribution). Moderation (`/admin/reviews`, catalogue staff): queue, counts, approve/reject with an optional
+  public reply, reply, delete, all audited. Product `ratingAverage`/`ratingCount` are recomputed from approved
+  reviews inside the same transaction, with the product row locked.
+- **Customers** (`/admin/customers`; order staff read, Super Admin and Admin change status): list with order count,
+  paid total and last order (search by name, email or phone in any Kenyan format; sort newest, name, most orders,
+  top spenders, recent order); detail with addresses, the 10 latest orders, review and wishlist counts. Never the
+  password hash or sessions. `PATCH /:id/status` suspends, disables or reactivates; anything but ACTIVE signs the
+  customer out everywhere. Audited with an optional reason.
+- **Reports** (`/reports/*`). Days are Nairobi calendar days (SQL buckets `AT TIME ZONE 'Africa/Nairobi'`); empty
+  days still appear in series; ranges default to the last 30 days and are capped at 366. _Sales_ = orders not
+  cancelled or refunded, by the day placed; _revenue_ = orders marked paid, by the day paid.
+  - `dashboard` (all staff, tailored): today and this month, open orders by status, unpaid live orders, a 30-day
+    chart and the 5 latest orders (order staff); out-of-stock, low-stock and pending reviews (catalogue staff);
+    customer totals (management); top 5 products (everyone). Sections a role does not cover are `null`.
+  - `sales?groupBy=day|week|month` (order staff): series and totals (orders, gross sales, discounts, delivery fees,
+    cancelled, paid orders, revenue, average order value, items sold), by status and delivery method.
+  - `best-sellers?by=quantity|revenue` (all staff): products with current stock, and by category.
+  - `monthly?year=` (management): 12 months of the above plus new customers.
+  - `stock` (catalogue staff): products, out of stock, low stock, units, stock value at selling price and at cost,
+    by category. The low-stock product list is `GET /admin/products/low-stock`.
+  - `customers` (management): new customers per period, buyers, repeat rate, guest vs account orders, top spenders.
 
 ### Mobile-first decisions (the storefront is used mostly on phones)
 
@@ -506,10 +549,14 @@ car-accessories-nbo-backend/
 - [x] Tests: 8 new (public zones, zone admin and overlaps, roles, full dispatch-to-doorstep run, failed
       attempts, pickup, returns, dispatch board filters)
 
-### Phase 9 — Administration and analytics
+### Phase 9 — Administration and analytics ✅
 
-- [ ] Dashboard stats, revenue reports, best sellers, low stock, recent orders, monthly sales, customers
-- [ ] Reviews moderation, notifications, settings and banners
+- [x] Store settings (public and admin views, logo), homepage banners and the one-call `GET /home`
+- [x] Notifications for customers and staff (unread count, read, clear, 90-day pruning)
+- [x] Reviews with verified purchases, moderation, public replies and locked rating recomputation
+- [x] Admin customers: list with order totals, details, suspend/reactivate with session revocation
+- [x] Reports: role-tailored dashboard, sales/revenue, best sellers, monthly, stock value, customers (Nairobi days)
+- [x] Tests: 21 new (settings, banners and home, notifications, reviews, customers, reports and their role guards)
 
 ### Phase 10 — Testing, security and API documentation
 

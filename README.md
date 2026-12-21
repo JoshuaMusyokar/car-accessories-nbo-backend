@@ -134,6 +134,16 @@ Full rules: [docs/ARCHITECTURE.md › Checkout and orders](docs/ARCHITECTURE.md#
 
 Full rules: [docs/ARCHITECTURE.md › Delivery](docs/ARCHITECTURE.md#delivery).
 
+## Administration and analytics (summary)
+
+- Public: `GET /api/v1/settings/public`, `GET /api/v1/home`, `GET /api/v1/products/:slug/reviews`.
+- Customers: `/api/v1/reviews` (write and manage own reviews), `/api/v1/notifications`.
+- Admin: `/api/v1/admin/settings`, `/admin/banners`, `/admin/reviews` (moderation), `/admin/customers`,
+  `/admin/notifications`.
+- Reports: `/api/v1/reports/dashboard|sales|best-sellers|monthly|stock|customers` (by role; days in Nairobi time).
+
+Full rules: [docs/ARCHITECTURE.md › Administration and analytics](docs/ARCHITECTURE.md#administration-and-analytics).
+
 ## API conventions
 
 - Base path `/api/v1`. Success: `{ "success": true, "data": …, "meta"?: { page, limit, total, totalPages } }`.

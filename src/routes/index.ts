@@ -22,6 +22,20 @@ import { adminOrdersRoutes, ordersRoutes } from '../modules/orders/orders.routes
 import { inventoryRoutes } from '../modules/inventory/inventory.routes.ts';
 import { productImagesRoutes } from '../modules/product-images/product-images.routes.ts';
 import { adminProductsRoutes, productsRoutes } from '../modules/products/products.routes.ts';
+import { adminSettingsRoutes, settingsRoutes } from '../modules/settings/settings.routes.ts';
+import { adminBannersRoutes } from '../modules/banners/banners.routes.ts';
+import { homeRoutes } from '../modules/home/home.routes.ts';
+import {
+  adminNotificationsRoutes,
+  notificationsRoutes,
+} from '../modules/notifications/notifications.routes.ts';
+import { adminCustomersRoutes } from '../modules/customers/customers.routes.ts';
+import { reportsRoutes } from '../modules/reports/reports.routes.ts';
+import {
+  adminReviewsRoutes,
+  productReviewsRoutes,
+  reviewsRoutes,
+} from '../modules/reviews/reviews.routes.ts';
 import { systemRoutes } from '../modules/system/system.routes.ts';
 import { usersRoutes } from '../modules/users/users.routes.ts';
 import { adminVehiclesRoutes, vehiclesRoutes } from '../modules/vehicles/vehicles.routes.ts';
@@ -64,6 +78,18 @@ export function apiRoutes(limiters: Limiters): Router {
     deliveryRoutes(),
     adminZonesRoutes(),
     adminDeliveriesRoutes(),
+    // Store administration.
+    settingsRoutes(),
+    adminSettingsRoutes(),
+    homeRoutes(),
+    adminBannersRoutes(),
+    notificationsRoutes(),
+    adminNotificationsRoutes(),
+    productReviewsRoutes(),
+    reviewsRoutes(),
+    adminReviewsRoutes(),
+    adminCustomersRoutes(),
+    reportsRoutes(),
   ];
   for (const m of modules) router.use(m.path, m.router);
 
