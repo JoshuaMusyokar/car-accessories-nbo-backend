@@ -1,6 +1,6 @@
 # Car Accessories NBO — Backend (rules for Claude Code sessions)
 
-E-commerce API for Car Accessories NBO (Nairobi, Kenya): catalogue, cart, checkout, orders, payments, delivery,
+E-commerce API for Car Accessories NBO (Nairobi, Kenya): catalogue, cart, checkout, orders, delivery,
 reviews, admin and reports. Consumers: `car-accessories-nbo-storefront` (Next.js, mobile-first) and
 `car-accessories-nbo-admin` (React + Vite).
 
@@ -16,8 +16,10 @@ and the phased roadmap with progress checkboxes. Read it before starting work, a
   admin notes, audit data or other customers' data.
 - Every endpoint: Zod validation (`.strict()` on writes), the response envelope, error mapping, role/ownership
   checks, and at least one test, including failure cases.
-- Multi-row writes (orders, stock, coupons, payments) run in one `prisma.$transaction`. Stock never goes negative;
-  stock is returned once; an order is never marked paid without a verified payment.
+- Multi-row writes (orders, stock, coupons) run in one `prisma.$transaction`. Stock never goes negative; stock is
+  returned once.
+- **No payment integration** of any kind (no M-Pesa, no provider, no Payment table). Staff mark orders paid in the
+  admin; the storefront only shows the `paymentInstructions` text from settings.
 - Money: KES, `Decimal(12,2)` in the DB, integer-cent arithmetic in code.
 - Secrets only from environment variables; never in code, responses or logs.
 - Change `prisma/schema.prisma` only as described in the architecture doc or when asked; migrations are reviewed SQL.

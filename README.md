@@ -5,10 +5,12 @@ steering wheel covers, organisers, chargers, sunshades, fragrances, exterior and
 
 It serves two clients:
 
-| Repo                             | Purpose                                                                          |
-| -------------------------------- | -------------------------------------------------------------------------------- |
-| `car-accessories-nbo-storefront` | Customer site (mobile-first): catalogue, cart, checkout, orders, account         |
-| `car-accessories-nbo-admin`      | Staff dashboard: products, stock, orders, payments, delivery, customers, reports |
+| Repo                             | Purpose                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------ |
+| `car-accessories-nbo-storefront` | Customer site (mobile-first): catalogue, cart, checkout, orders, account |
+| `car-accessories-nbo-admin`      | Staff dashboard: products, stock, orders, delivery, customers, reports   |
+
+No payments are taken on the website: customers pay the shop directly and staff mark orders paid.
 
 **Stack:** Node 22 · Express 5 · TypeScript · Prisma 7 · PostgreSQL 16 · Zod 4 · Vitest
 
@@ -27,6 +29,7 @@ docker compose up -d postgres          # Postgres on 127.0.0.1:5442
 docker compose exec postgres createdb -U can can_test   # test database (once)
 npm install                            # also generates the Prisma client
 npm run db:migrate                     # apply migrations
+npm run db:seed -- --demo              # super admin, categories, zones, settings + sample products
 npm run dev                            # http://localhost:4000
 ```
 
@@ -55,17 +58,19 @@ Chosen so this stack can run on the same server as the other client projects:
 
 ## Scripts
 
-| Script                            | What it does                                                          |
-| --------------------------------- | --------------------------------------------------------------------- |
-| `npm run dev`                     | Start with reload (tsx watch)                                         |
-| `npm run build` / `npm start`     | Compile to `dist/` / run the compiled server                          |
-| `npm run typecheck`               | TypeScript, no output                                                 |
-| `npm run lint`                    | ESLint                                                                |
-| `npm run format` / `format:check` | Prettier                                                              |
-| `npm test`                        | Vitest against `DATABASE_URL_TEST` (migrations applied automatically) |
-| `npm run db:migrate`              | Create/apply migrations in development                                |
-| `npm run db:deploy`               | Apply migrations (production)                                         |
-| `npm run db:studio`               | Prisma Studio                                                         |
+| Script                            | What it does                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `npm run dev`                     | Start with reload (tsx watch)                                                                  |
+| `npm run build` / `npm start`     | Compile to `dist/` / run the compiled server                                                   |
+| `npm run typecheck`               | TypeScript, no output                                                                          |
+| `npm run lint`                    | ESLint                                                                                         |
+| `npm run format` / `format:check` | Prettier                                                                                       |
+| `npm test`                        | Vitest against `DATABASE_URL_TEST` (migrations applied automatically)                          |
+| `npm run db:migrate`              | Create/apply migrations in development                                                         |
+| `npm run db:deploy`               | Apply migrations (production)                                                                  |
+| `npm run db:seed`                 | Seed reference data and the super admin (`-- --demo` / `-- --remove-demo` for sample products) |
+| `npm run db:seed:prod`            | Same, from the compiled build (inside the Docker container)                                    |
+| `npm run db:studio`               | Prisma Studio                                                                                  |
 
 ## Testing
 

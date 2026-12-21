@@ -58,47 +58,46 @@ Rules:
 - Controllers never touch Prisma. Services never touch `req`/`res`.
 - Mappers decide what leaves the server. Public DTOs never include cost, internal notes, audit data or other
   customers' data.
-- Any write that touches more than one row (order + items + stock + coupon, payment + order status) runs in one
+- Any write that touches more than one row (order + items + stock + coupon, order status + history) runs in one
   `prisma.$transaction`.
 - Services accept an optional `Db` (client or transaction) so they compose inside a caller's transaction.
 
 ### Modules
 
-| Module               | Responsibility                                                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `auth`               | register, login (email **or** phone), refresh, logout, verify email, forgot/reset password, change password              |
-| `users`              | admin: staff accounts and roles (Super Admin only), activate/deactivate                                                  |
-| `customers`          | customer profile and addresses (self); admin customer list and order history                                             |
-| `catalog/categories` | category tree (parent/child), public + admin CRUD                                                                        |
-| `catalog/brands`     | product brands (e.g. Baseus, 3M), public + admin CRUD                                                                    |
-| `catalog/vehicles`   | vehicle makes/models for "fits your car" accessories (fitment filter)                                                    |
-| `products`           | product CRUD, pricing/discounts, search/filter/sort, related products, featured, best sellers                            |
-| `product-images`     | upload, reorder, primary, alt text, delete                                                                               |
-| `inventory`          | stock adjustments with a ledger (`InventoryTransaction`), low-stock alerts                                               |
-| `cart`               | guest and customer carts, merge on login, live pricing and availability                                                  |
-| `wishlist`           | customer wishlist                                                                                                        |
-| `coupons`            | coupon CRUD, validation, redemption tracking                                                                             |
-| `checkout`           | quote (totals preview) and place order                                                                                   |
-| `orders`             | lifecycle, status history, customer tracking and cancellation, admin management                                          |
-| `payments`           | M-Pesa (manual confirmation code, verified by staff), Cash on Delivery, refunds; provider interface for later automation |
-| `delivery`           | delivery zones and fees, pickup option, delivery records and tracking                                                    |
-| `reviews`            | ratings and reviews with moderation, rating aggregates on products                                                       |
-| `notifications`      | in-app notifications (staff and customers) + email                                                                       |
-| `audit`              | audit log of every administrative write                                                                                  |
-| `settings`           | store settings singleton (contacts, payment instructions, delivery and order rules) + homepage banners                   |
-| `reports`            | dashboard stats, sales/revenue, best sellers, low stock, monthly statistics                                              |
-| `system`             | API info, health                                                                                                         |
+| Module               | Responsibility                                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `auth`               | register, login (email **or** phone), refresh, logout, verify email, forgot/reset password, change password |
+| `users`              | admin: staff accounts and roles (Super Admin only), activate/deactivate                                     |
+| `customers`          | customer profile and addresses (self); admin customer list and order history                                |
+| `catalog/categories` | category tree (parent/child), public + admin CRUD                                                           |
+| `catalog/brands`     | product brands (e.g. Baseus, 3M), public + admin CRUD                                                       |
+| `catalog/vehicles`   | vehicle makes/models for "fits your car" accessories (fitment filter)                                       |
+| `products`           | product CRUD, pricing/discounts, search/filter/sort, related products, featured, best sellers               |
+| `product-images`     | upload, reorder, primary, alt text, delete                                                                  |
+| `inventory`          | stock adjustments with a ledger (`InventoryTransaction`), low-stock alerts                                  |
+| `cart`               | guest and customer carts, merge on login, live pricing and availability                                     |
+| `wishlist`           | customer wishlist                                                                                           |
+| `coupons`            | coupon CRUD, validation, redemption tracking                                                                |
+| `checkout`           | quote (totals preview) and place order                                                                      |
+| `orders`             | lifecycle, status history, customer tracking and cancellation, admin management                             |
+| `delivery`           | delivery zones and fees, pickup option, delivery records and tracking                                       |
+| `reviews`            | ratings and reviews with moderation, rating aggregates on products                                          |
+| `notifications`      | in-app notifications (staff and customers) + email                                                          |
+| `audit`              | audit log of every administrative write                                                                     |
+| `settings`           | store settings singleton (contacts, payment instructions, delivery and order rules) + homepage banners      |
+| `reports`            | dashboard stats, sales/revenue, best sellers, low stock, monthly statistics                                 |
+| `system`             | API info, health                                                                                            |
 
 ### Route map (`/api/v1`)
 
-| Prefix                                                                                                               | Who                               | Examples                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `/auth`                                                                                                              | anyone                            | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/forgot-password`                       |
-| `/products`, `/categories`, `/brands`, `/vehicles`, `/reviews` (GET), `/delivery/zones`, `/settings/public`, `/home` | public, cacheable                 | catalogue reads                                                                                      |
-| `/cart`, `/checkout`                                                                                                 | guest (cart token) or customer    | cart and order placement                                                                             |
-| `/account`, `/orders`, `/wishlist`, `/reviews` (POST), `/payments` (submit M-Pesa code)                              | signed-in customer, own data only |                                                                                                      |
-| `/admin/*`                                                                                                           | staff, by role                    | products, inventory, orders, payments, customers, coupons, delivery, reviews, settings, users, audit |
-| `/reports/*`                                                                                                         | Super Admin, Admin                | dashboard, revenue, best sellers                                                                     |
+| Prefix                                                                                                               | Who                               | Examples                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `/auth`                                                                                                              | anyone                            | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/forgot-password`                                  |
+| `/products`, `/categories`, `/brands`, `/vehicles`, `/reviews` (GET), `/delivery/zones`, `/settings/public`, `/home` | public, cacheable                 | catalogue reads                                                                                                 |
+| `/cart`, `/checkout`                                                                                                 | guest (cart token) or customer    | cart and order placement                                                                                        |
+| `/account`, `/orders`, `/wishlist`, `/reviews` (POST)                                                                | signed-in customer, own data only |                                                                                                                 |
+| `/admin/*`                                                                                                           | staff, by role                    | products, inventory, orders (incl. marking paid), customers, coupons, delivery, reviews, settings, users, audit |
+| `/reports/*`                                                                                                         | Super Admin, Admin                | dashboard, revenue, best sellers                                                                                |
 
 Health: `GET /health` (DB ping). Docs: `GET /api/docs` (admin login required in production).
 
@@ -117,17 +116,17 @@ Health: `GET /health` (DB ping). Docs: `GET /api/docs` (admin login required in 
 
 ### Roles and permissions
 
-| Area                                    | Super Admin |      Admin      | Inventory Manager | Order Manager |  Customer  |
-| --------------------------------------- | :---------: | :-------------: | :---------------: | :-----------: | :--------: |
-| Staff users & roles                     |     ✅      |        —        |         —         |       —       |     —      |
-| Store settings, delivery zones, coupons |     ✅      |       ✅        |         —         |       —       |     —      |
-| Products, categories, brands, images    |     ✅      |       ✅        |        ✅         |     read      |     —      |
-| Stock adjustments                       |     ✅      |       ✅        |        ✅         |       —       |     —      |
-| Orders, deliveries                      |     ✅      |       ✅        |       read        |      ✅       |  own only  |
-| Payment verification, refunds           |     ✅      |       ✅        |         —         |      ✅       | submit own |
-| Customers                               |     ✅      |       ✅        |         —         |     read      |    self    |
-| Review moderation                       |     ✅      |       ✅        |        ✅         |       —       | write own  |
-| Reports, audit log                      |     ✅      | ✅ (audit read) |   stock reports   | order reports |     —      |
+| Area                                    | Super Admin |      Admin      | Inventory Manager | Order Manager | Customer  |
+| --------------------------------------- | :---------: | :-------------: | :---------------: | :-----------: | :-------: |
+| Staff users & roles                     |     ✅      |        —        |         —         |       —       |     —     |
+| Store settings, delivery zones, coupons |     ✅      |       ✅        |         —         |       —       |     —     |
+| Products, categories, brands, images    |     ✅      |       ✅        |        ✅         |     read      |     —     |
+| Stock adjustments                       |     ✅      |       ✅        |        ✅         |       —       |     —     |
+| Orders, deliveries                      |     ✅      |       ✅        |       read        |      ✅       | own only  |
+| Mark orders paid / refunded             |     ✅      |       ✅        |         —         |      ✅       |     —     |
+| Customers                               |     ✅      |       ✅        |         —         |     read      |   self    |
+| Review moderation                       |     ✅      |       ✅        |        ✅         |       —       | write own |
+| Reports, audit log                      |     ✅      | ✅ (audit read) |   stock reports   | order reports |     —     |
 
 Enforced in middleware (`requireRole`) **and** in services for ownership (a customer's order query always filters by
 their own `userId`; a wrong ID answers 404, never 403, so IDs cannot be probed).
@@ -149,140 +148,71 @@ their own `userId`; a wrong ID answers 404, never 403, so IDs cannot be probed).
 
 ---
 
-## 3. Database schema (Phase 2)
+## 3. Database schema
 
-PostgreSQL, Prisma models, migrations reviewed as SQL. Money columns are `Decimal(12,2)`; arithmetic is done in
-integer cents in `utils/money.ts` so totals never drift. Timestamps are `timestamptz`.
+**Source of truth: [`prisma/schema.prisma`](../prisma/schema.prisma)** (every model and field is commented there).
+Migrations, applied in order:
 
-### Identity
+| Migration       | Contents                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `…_extensions`  | `pg_trgm`, for the trigram search indexes                                                      |
+| `…_init`        | all tables, enums, foreign keys and indexes (generated by Prisma)                              |
+| `…_constraints` | rules Prisma cannot express: `CHECK` constraints and partial unique indexes (hand-written SQL) |
 
-**User** — `id`, `fullName`, `email` (unique, lower-case), `phone` (unique, normalised, nullable), `passwordHash`,
-`role` (`SUPER_ADMIN | ADMIN | INVENTORY_MANAGER | ORDER_MANAGER | CUSTOMER`), `status`
-(`ACTIVE | SUSPENDED | DISABLED`), `emailVerifiedAt`, `phoneVerifiedAt`, `lastLoginAt`, `createdAt`, `updatedAt`.
-Customers and staff share one table; the role decides what they can reach.
+Money columns are `Decimal(12,2)` in KES; code does arithmetic in integer cents (`src/utils/money.ts`). Times are
+stored in UTC; reports group by Nairobi time.
 
-**Session** — `id`, `userId`, `tokenHash` (unique, SHA-256 of the refresh token), `familyId` (rotation chain:
-reusing an old token revokes the family), `userAgent`, `ip`, `expiresAt`, `revokedAt`, `createdAt`.
+**No payment integration.** The website takes no payments and connects to no payment provider. Customers pay the
+shop directly (on delivery or in store); staff then mark the order paid in the admin. Settings hold a
+`paymentInstructions` text that the storefront shows at checkout.
 
-**AuthToken** — `id`, `userId`, `type` (`EMAIL_VERIFICATION | PASSWORD_RESET`), `tokenHash` (unique), `expiresAt`,
-`usedAt`, `createdAt`. Single-use, short-lived, stored hashed.
+### Tables
 
-**Address** — `id`, `userId`, `label` ("Home", "Office"), `recipientName`, `phone`, `county`, `town`,
-`area` (estate/neighbourhood), `street` (street/building/house no.), `landmark`, `notes`, `deliveryZoneId?`,
-`isDefault`, timestamps.
+| Area       | Table                         | Purpose and key fields                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity   | `User`                        | customers and staff; `fullName`, `email` (unique), `phone` (unique, normalised `2547…`), `passwordHash`, `role` (`SUPER_ADMIN`, `ADMIN`, `INVENTORY_MANAGER`, `ORDER_MANAGER`, `CUSTOMER`), `status` (`ACTIVE`, `SUSPENDED`, `DISABLED`), `emailVerifiedAt`, `lastLoginAt`                                                                                                                                                                                                              |
+|            | `Session`                     | one row per refresh token (hashed); `familyId` for rotation and stolen-token detection; `expiresAt`, `revokedAt`                                                                                                                                                                                                                                                                                                                                                                        |
+|            | `AuthToken`                   | hashed single-use tokens for email verification and password reset                                                                                                                                                                                                                                                                                                                                                                                                                      |
+|            | `Address`                     | customer delivery addresses: recipient, phone, county, town, area, street, landmark, optional delivery zone, `isDefault`                                                                                                                                                                                                                                                                                                                                                                |
+| Catalogue  | `Category`                    | tree via `parentId`; `slug` (unique), `status`, `isFeatured`, `sortOrder`, image, SEO fields                                                                                                                                                                                                                                                                                                                                                                                            |
+|            | `Brand`                       | product brands (Baseus, Ugreen…); `slug`, logo, `status`                                                                                                                                                                                                                                                                                                                                                                                                                                |
+|            | `VehicleMake`, `VehicleModel` | for vehicle-specific accessories                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|            | `Product`                     | `name`, `slug`, `sku` (unique), descriptions, `price`, `discountPrice` + optional window, `costPrice` (admin only), category, brand, `stockQuantity`, `lowStockThreshold`, `status` (`DRAFT`, `ACTIVE`, `INACTIVE`, `ARCHIVED`), `isFeatured`, `isBestSeller`, `badge`, `isUniversal`, `specs` (JSON), rating aggregates, `soldCount`, `viewCount`, SEO fields                                                                                                                          |
+|            | `ProductImage`                | WebP at 1600/800/400 px (`url`, `mediumUrl`, `thumbUrl`), `alt`, `isPrimary` (the "main image"), `sortOrder`                                                                                                                                                                                                                                                                                                                                                                            |
+|            | `ProductFitment`              | product ↔ make (+ optional model and years)                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Shopping   | `Cart`, `CartItem`            | cart of a customer or a guest token; items hold quantity only (prices read live)                                                                                                                                                                                                                                                                                                                                                                                                        |
+|            | `WishlistItem`                | customer ↔ product                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+|            | `Coupon`, `CouponRedemption`  | `PERCENTAGE`, `FIXED_AMOUNT` or `FREE_DELIVERY`; minimum subtotal, cap, window, usage limits; one redemption per order                                                                                                                                                                                                                                                                                                                                                                  |
+| Orders     | `Order`                       | `orderNumber` (`CAN-2612-00042`), customer snapshot (name, email, phone), `subtotal`, `discountTotal`, `deliveryFee`, `totalAmount`, `status` (`PENDING` → `CONFIRMED` → `PROCESSING` → `READY_FOR_DISPATCH` → `SHIPPED` → `DELIVERED`, or `CANCELLED` / `REFUNDED`), `paymentStatus` (`UNPAID`, `PAID`, `REFUNDED`, set by staff) with optional `paymentReference` and `paidAt`, `deliveryMethod` (`DELIVERY`, `PICKUP`), address snapshot, notes, `idempotencyKey`, `stockReleasedAt` |
+|            | `OrderItem`                   | snapshot of name, SKU, image, unit price, quantity, subtotal                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|            | `OrderStatusHistory`          | every status change, who made it and a note                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Delivery   | `DeliveryZone`                | admin-set areas: county, towns, `fee`, free-delivery threshold, estimated days, active/order                                                                                                                                                                                                                                                                                                                                                                                            |
+|            | `Delivery`                    | one per order: zone, method, status (`PENDING` … `DELIVERED`, `FAILED`, `RETURNED`), courier, rider name/phone, tracking reference, estimated date, notes                                                                                                                                                                                                                                                                                                                               |
+| Operations | `Review`                      | rating 1–5, title, comment, moderation `status`, verified purchase, admin reply; one per customer per product                                                                                                                                                                                                                                                                                                                                                                           |
+|            | `InventoryTransaction`        | stock ledger: type (`RESTOCK`, `SALE`, `ORDER_CANCELLED`, `RETURN`, `ADJUSTMENT`, `DAMAGE`), change, quantity after, order, reason, who                                                                                                                                                                                                                                                                                                                                                 |
+|            | `Notification`                | in-app notifications per user (new order, status change, low stock, new review…)                                                                                                                                                                                                                                                                                                                                                                                                        |
+|            | `AuditLog`                    | every administrative write: actor, action, entity, before/after, IP                                                                                                                                                                                                                                                                                                                                                                                                                     |
+|            | `StoreSetting`                | singleton: store details, contacts, hours, socials, `paymentInstructions`, guest checkout, pickup, free-delivery threshold, low-stock default, statuses a customer may cancel in, trust-bar highlights, SEO defaults                                                                                                                                                                                                                                                                    |
+|            | `Banner`                      | homepage hero and promo slots with schedule                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+|            | `Counter`                     | atomic counters for order numbers                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-### Catalogue
+### Integrity rules enforced by the database
 
-**Category** — `id`, `name`, `slug` (unique), `description`, `imageUrl`, `parentId?` (self-relation, tree),
-`status` (`ACTIVE | INACTIVE`), `isFeatured`, `sortOrder`, timestamps. Index on `(parentId, sortOrder)`.
+- `stockQuantity >= 0`; checkout decrements with
+  `UPDATE … SET "stockQuantity" = "stockQuantity" - q WHERE id = … AND "stockQuantity" >= q` (0 rows → out of stock).
+- `discountPrice < price`; prices, fees and order amounts never negative; percentage coupons ≤ 100.
+- Cart and order quantities > 0; review rating 1–5; fitment `yearFrom <= yearTo`.
+- One primary image per product; one default address per customer; one review per customer per product.
+- A cart belongs to a customer or a guest token; a `PAID`/`REFUNDED` order has a `paidAt`; settings are a singleton.
+- Categories and vehicle makes in use cannot be deleted (`RESTRICT`); deleting a product never deletes order history
+  (`OrderItem.productId` becomes null, the snapshot stays).
 
-**Brand** — `id`, `name` (unique), `slug` (unique), `logoUrl`, `description`, `status`, timestamps.
+### Rules enforced in code (later phases)
 
-**VehicleMake / VehicleModel** — make: `name`, `slug`; model: `makeId`, `name`, `slug` (unique per make).
-**ProductFitment** — `productId`, `makeId`, `modelId?` (null = all models of the make), `yearFrom?`, `yearTo?`.
-Products with `isUniversal = true` match every vehicle filter.
-
-**Product** — `id`, `name`, `slug` (unique), `sku` (unique), `shortDescription`, `description`,
-`price`, `discountPrice?` (must be < `price`), `discountStartsAt?`, `discountEndsAt?`, `costPrice?` (admin only,
-for margin reports), `categoryId`, `brandId?`, `stockQuantity` (≥ 0, `CHECK`), `lowStockThreshold`,
-`status` (`DRAFT | ACTIVE | INACTIVE | ARCHIVED`), `isFeatured`, `isBestSeller`, `badge?` ("Hot Deal", "Top Rated"),
-`isUniversal`, `specs` (JSON key/value: material, colour, size…), `weightGrams?`, `ratingAverage`, `ratingCount`,
-`soldCount`, `viewCount`, `metaTitle?`, `metaDescription?`, `publishedAt?`, timestamps.
-Indexes: `(status, categoryId)`, `(status, brandId)`, `(status, isFeatured)`, `price`, `createdAt`;
-`pg_trgm` GIN on `name` and `sku` for fast search.
-"Main image" is the `ProductImage` with `isPrimary = true` (no duplicate column to keep in sync).
-
-**ProductImage** — `id`, `productId`, `url`, `mediumUrl`, `thumbUrl`, `alt`, `isPrimary`, `sortOrder`, `createdAt`.
-A partial unique index allows one primary image per product.
-
-### Shopping
-
-**Cart** — `id`, `userId?` (unique), `guestToken?` (unique, for signed-out visitors), `couponId?`, `expiresAt`,
-timestamps. A guest cart merges into the customer's cart at login.
-
-**CartItem** — `id`, `cartId`, `productId`, `quantity` (> 0), timestamps; unique `(cartId, productId)`. Prices are
-**not** stored in the cart: they are read live so a price change or expired discount is always reflected.
-
-**WishlistItem** — `id`, `userId`, `productId`, `createdAt`; unique `(userId, productId)`.
-
-**Coupon** — `id`, `code` (unique, upper-case), `description`, `type` (`PERCENTAGE | FIXED_AMOUNT | FREE_DELIVERY`),
-`value`, `minSubtotal?`, `maxDiscount?`, `startsAt?`, `endsAt?`, `usageLimit?`, `perCustomerLimit?`, `usedCount`,
-`isActive`, timestamps.
-
-**CouponRedemption** — `id`, `couponId`, `orderId` (unique), `userId?`, `amount`, `createdAt`.
-
-### Orders, payments, delivery
-
-**Order** — `id`, `orderNumber` (unique, e.g. `CAN-2612-00042`), `userId?` (null for guest checkout),
-`customerName`, `customerEmail`, `customerPhone` (snapshots), `subtotal`, `discountTotal`, `deliveryFee`,
-`totalAmount`, `couponCode?`, `status` (`PENDING | CONFIRMED | PROCESSING | READY_FOR_DISPATCH | SHIPPED |
-DELIVERED | CANCELLED | REFUNDED`), `paymentStatus` (`UNPAID | PENDING_VERIFICATION | PAID | PARTIALLY_REFUNDED |
-REFUNDED`), `paymentMethod` (`MPESA | CASH_ON_DELIVERY`), `deliveryMethod` (`DELIVERY | PICKUP`),
-`deliveryAddress` (JSON snapshot: recipient, phone, county, town, area, street, landmark), `customerNotes?`,
-`adminNotes?` (admin only), `idempotencyKey?` (unique), `stockReleasedAt?` (guards returning stock exactly once),
-`placedAt`, `cancelledAt?`, `deliveredAt?`, timestamps. Indexes: `(userId, createdAt)`, `(status, createdAt)`,
-`(paymentStatus)`.
-
-**OrderItem** — `id`, `orderId`, `productId?` (`SET NULL` if a product is ever hard-deleted), snapshots
-`productName`, `sku`, `imageUrl`, `unitPrice`, `quantity`, `subtotal`.
-
-**OrderStatusHistory** — `id`, `orderId`, `fromStatus?`, `toStatus`, `note?`, `changedById?`, `createdAt`.
-
-**Payment** — `id`, `orderId`, `method` (`MPESA | CASH_ON_DELIVERY`), `provider` (`MANUAL`, room for `DARAJA`
-later), `transactionReference?` (M-Pesa confirmation code; **unique**, so one code can never pay two orders),
-`amount`, `status` (`PENDING | VERIFIED | FAILED | REFUNDED`), `payerPhone?`, `rawPayload?` (JSON, for provider
-callbacks), `verifiedById?`, `verifiedAt?`, `failureReason?`, `paidAt?`, timestamps.
-
-**DeliveryZone** — `id`, `name` ("Nairobi CBD", "Westlands", "Upcountry – G4S"), `county`, `towns` (text[]),
-`fee`, `freeDeliveryThreshold?`, `estimatedDaysMin`, `estimatedDaysMax`, `isActive`, `sortOrder`.
-
-**Delivery** — `id`, `orderId` (unique), `zoneId?`, `method`, `status` (`PENDING | SCHEDULED | DISPATCHED |
-IN_TRANSIT | DELIVERED | FAILED | RETURNED`), `courierName?` (rider, G4S, Wells Fargo, matatu parcel),
-`riderName?`, `riderPhone?`, `trackingReference?`, `estimatedDeliveryDate?`, `dispatchedAt?`, `deliveredAt?`,
-`notes?`, timestamps.
-
-### Engagement and operations
-
-**Review** — `id`, `productId`, `userId`, `orderId?`, `rating` (1–5, `CHECK`), `title?`, `comment?`,
-`status` (`PENDING | APPROVED | REJECTED`), `isVerifiedPurchase`, `adminReply?`, timestamps; unique
-`(productId, userId)`. Approving/rejecting recalculates `Product.ratingAverage/ratingCount`.
-
-**InventoryTransaction** — `id`, `productId`, `type` (`RESTOCK | SALE | ORDER_CANCELLED | RETURN | ADJUSTMENT |
-DAMAGE`), `quantityChange` (+/−), `quantityAfter`, `orderId?`, `reason?`, `createdById?`, `createdAt`.
-Every stock change writes one row, so stock is always explainable.
-
-**Notification** — `id`, `userId`, `type` (`NEW_ORDER | ORDER_STATUS | PAYMENT_SUBMITTED | PAYMENT_VERIFIED |
-LOW_STOCK | NEW_REVIEW | SYSTEM`), `title`, `body`, `link?`, `data?` (JSON), `readAt?`, `createdAt`;
-index `(userId, readAt)`.
-
-**AuditLog** — `id`, `actorId?`, `action` ("product.update", "order.status", "payment.verify"), `entityType`,
-`entityId`, `changes` (JSON before/after, secrets never included), `ip`, `userAgent`, `createdAt`;
-index `(entityType, entityId)`, `createdAt`.
-
-**StoreSetting** (singleton) — store name, tagline, logo, phone(s), WhatsApp, email, order alert email, address,
-map link, opening hours (JSON), socials, `currency` (KES), `mpesaPaybill?`/`mpesaTill?`/`mpesaAccountName?` and
-payment instructions (public **display** info only, never API credentials), `codEnabled`, `allowGuestCheckout`,
-`pickupEnabled` + pickup address, `freeDeliveryThreshold?`, `defaultLowStockThreshold`, `orderCancellationWindow`
-(statuses a customer may cancel in), default meta title/description, `updatedAt`.
-
-**Banner** — homepage hero/promo slots: `title`, `subtitle`, `imageUrl`(s), `ctaLabel`, `ctaLink`, `placement`
-(`HERO | PROMO`), `isActive`, `sortOrder`, `startsAt?`, `endsAt?`.
-
-**Sequence** — `name`, `value`: atomic counters for order numbers (no gaps from races).
-
-### Key integrity rules
-
-- Stock never goes negative: order placement decrements with
-  `UPDATE "Product" SET "stockQuantity" = "stockQuantity" - $q WHERE id = $id AND "stockQuantity" >= $q`
-  inside the order transaction; zero rows updated → `409 CONFLICT` naming the product. A `CHECK (stockQuantity >= 0)`
-  backs it up.
-- Cancelling or refunding returns stock **once** (guarded by `stockReleasedAt`), with ledger rows.
-- An order is `PAID` only when verified payments cover the total. A customer-submitted M-Pesa code is
-  `PENDING` until staff verify it against the M-Pesa statement. Cash on Delivery becomes `VERIFIED` only when staff
-  record the cash on delivery.
-- Coupon limits are checked and `usedCount` incremented atomically in the order transaction.
-- Order items and addresses are snapshots: later product or address edits never change past orders.
-- Reports use `Order`/`OrderItem`/`Payment` rows only (verified payments for revenue), never cached counters.
+- Cancelling or refunding returns stock once (guarded by `stockReleasedAt`), with ledger rows.
+- Coupon limits are checked and `usedCount` incremented in the order transaction.
+- Order numbers come from `Counter` inside the order transaction (no duplicates under concurrency).
+- Reports read `Order`/`OrderItem` rows (revenue = orders marked paid and not refunded), never cached counters.
 
 ---
 
@@ -293,7 +223,8 @@ car-accessories-nbo-backend/
 ├── prisma/
 │   ├── schema.prisma
 │   ├── migrations/
-│   └── seed.ts                      # (Phase 2) super admin, categories, brands, makes, zones, settings, sample products
+│   ├── seed-data.ts                 # reference + sample data
+│   └── seed.ts                      # super admin, categories, brands, makes, zones, settings, sample products
 ├── prisma.config.ts
 ├── src/
 │   ├── app.ts                       # express app: middleware, routes, docs, error handler (no listen)
@@ -302,9 +233,9 @@ car-accessories-nbo-backend/
 │   ├── lib/      prisma.ts, logger.ts, openapi.ts, api-router.ts, mailer.ts, storage.ts, audit.ts
 │   ├── middleware/ auth.ts, validate.ts, error-handler.ts, not-found.ts, rate-limit.ts, cache.ts, upload.ts
 │   ├── utils/    api-error.ts, async-handler.ts, response.ts, pagination.ts, slug.ts, zod.ts,
-│   │             money.ts, phone.ts, pricing.ts, sequence.ts, file-type.ts
+│   │             money.ts, sequence.ts, phone.ts, pricing.ts, file-type.ts
 │   ├── modules/  system, auth, users, customers, categories, brands, vehicles, products, product-images,
-│   │             inventory, cart, wishlist, coupons, checkout, orders, payments, delivery, reviews,
+│   │             inventory, cart, wishlist, coupons, checkout, orders, delivery, reviews,
 │   │             notifications, audit, settings, reports
 │   ├── routes/index.ts              # mounts every module router under /api/v1
 │   └── generated/prisma/            # Prisma client (generated, gitignored)
@@ -335,11 +266,14 @@ car-accessories-nbo-backend/
 - [x] Dockerfile, docker-compose (API + Postgres), GitHub Actions CI
 - [x] Tests: envelope, errors, validation, rate limiting, CORS, request ID, health, docs, utilities
 
-### Phase 2 — Database models and migrations
+### Phase 2 — Database models and migrations ✅
 
-- [ ] Full Prisma schema (section 3), initial migration, `pg_trgm` + partial unique + `CHECK` SQL migration
-- [ ] `money`, `sequence` utilities; seed (super admin, categories, brands, makes/models, delivery zones, settings,
-      sample products with images); schema documentation
+- [x] Full Prisma schema (section 3): 28 tables; migrations for `pg_trgm`, tables, and `CHECK` / partial unique rules
+- [x] Trigram search indexes declared in the schema (no migration drift)
+- [x] `money` (integer-cent arithmetic) and `sequence` (concurrency-safe order numbers) utilities
+- [x] Idempotent seed: super admin, 35 categories, brands, 14 makes / 77 models, 5 delivery zones, store settings,
+      banners; `--demo` adds 28 sample products, `--remove-demo` deletes them
+- [x] Tests: database constraints, money, order numbers under concurrency, seed idempotency
 
 ### Phase 3 — Authentication and authorization
 
@@ -363,10 +297,10 @@ car-accessories-nbo-backend/
 - [ ] Checkout quote + place order (atomic stock, coupon, delivery fee, idempotency key)
 - [ ] Order lifecycle with allowed transitions, status history, customer tracking/cancellation, admin management
 
-### Phase 7 — Payments
+### Phase 7 — Payments ❌ removed
 
-- [ ] M-Pesa manual confirmation (customer submits code → staff verify/reject), Cash on Delivery, refunds
-- [ ] Duplicate-reference protection, never "paid" without verification; provider interface for later automation
+- No payment integration (client decision). Staff mark orders paid/refunded in the admin (Phase 6), with an optional
+  reference note; customers see `paymentInstructions` from settings.
 
 ### Phase 8 — Delivery management
 

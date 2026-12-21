@@ -6,6 +6,11 @@ export const CURRENCY = 'KES';
 
 /** East Africa Time (UTC+3, no daylight saving), used for reports and "today". */
 export const BUSINESS_TIMEZONE = 'Africa/Nairobi';
+/** Nairobi has no daylight saving, so a fixed offset is exact. */
+export const BUSINESS_UTC_OFFSET_HOURS = 3;
+
+/** Order numbers look like CAN-2612-00042. */
+export const ORDER_NUMBER_PREFIX = 'CAN';
 
 export const PAGINATION = {
   /** Divisible by 2, 3 and 4 so product grids fill every row on phone, tablet and desktop. */
