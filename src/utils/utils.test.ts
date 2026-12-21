@@ -58,3 +58,66 @@ describe('zod helpers', () => {
     expect(s.safeParse('too long').success).toBe(false);
   });
 });
+
+describe('phone numbers (Kenya default)', async () => {
+  const { normalizePhone } = await import('./phone.ts');
+
+  it('accepts Kenyan numbers however they are typed', () => {
+    for (const input of [
+      '0712345678',
+      '0712 345 678',
+      '712345678',
+      '+254712345678',
+      '254 712-345-678',
+      '+254 0712 345 678',
+      '00254712345678',
+    ]) {
+      expect(normalizePhone(input), input).toBe('254712345678');
+    }
+    expect(normalizePhone('0112345678')).toBe('254112345678');
+  });
+
+  it('accepts other countries with their code', () => {
+    expect(normalizePhone('+256 772 123 456')).toBe('256772123456');
+    expect(normalizePhone('+44 7911 123456')).toBe('447911123456');
+  });
+
+  it('rejects invalid numbers', () => {
+    for (const input of [
+      '',
+      '12345',
+      '0812345678',
+      '25471234567',
+      'abc0712345678',
+      '+254 512 345 678',
+    ]) {
+      expect(normalizePhone(input), input).toBeNull();
+    }
+  });
+});
+
+describe('duration, cookies and tokens', async () => {
+  const { parseDurationMs } = await import('./duration.ts');
+  const { parseCookies } = await import('./cookies.ts');
+  const { hashToken, randomToken } = await import('./tokens.ts');
+
+  it('parses durations', () => {
+    expect(parseDurationMs('15m')).toBe(900_000);
+    expect(parseDurationMs('30d')).toBe(2_592_000_000);
+    expect(parseDurationMs('60')).toBe(60_000);
+    expect(() => parseDurationMs('soon')).toThrow();
+  });
+
+  it('parses cookies', () => {
+    expect(parseCookies('a=1; can_rt=abc%3D; b')).toEqual({ a: '1', can_rt: 'abc=' });
+    expect(parseCookies(undefined)).toEqual({});
+  });
+
+  it('makes unique random tokens and stable hashes', () => {
+    const a = randomToken();
+    expect(a).toMatch(/^[\w-]{43}$/);
+    expect(randomToken()).not.toBe(a);
+    expect(hashToken(a)).toBe(hashToken(a));
+    expect(hashToken(a)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});

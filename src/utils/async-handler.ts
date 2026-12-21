@@ -11,3 +11,10 @@ export function asyncHandler<Req extends Request = Request>(
     Promise.resolve(fn(req as Req, res, next)).catch(next);
   };
 }
+
+/** A route parameter that the route's Zod `params` schema has already validated. */
+export function routeParam(req: Request, name: string): string {
+  const value = req.params[name];
+  if (typeof value !== 'string' || !value) throw new Error(`Missing route parameter: ${name}`);
+  return value;
+}

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { Request, RequestHandler } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { RATE_LIMITS } from '../config/constants.ts';
 
 export type LimiterName = keyof typeof RATE_LIMITS;
@@ -21,14 +21,28 @@ export interface LimiterOptions {
   limit: number;
   message: string;
   skip?: (req: Request) => boolean;
+  /** Extra key part (e.g. the email being tried); combined with the client IP. */
+  keyPart?: (req: Request) => string | undefined;
 }
 
-/** A per-IP limiter that answers in the API's error envelope. */
-export function buildLimiter({ windowMs, limit, message, skip }: LimiterOptions): RequestHandler {
+/** IPv6 addresses are grouped by /56 so one machine cannot rotate through addresses. */
+const ipKey = (req: Request) => ipKeyGenerator(req.ip ?? 'unknown');
+
+/** A limiter that answers in the API's error envelope. Keyed by IP (plus `keyPart`). */
+export function buildLimiter({
+  windowMs,
+  limit,
+  message,
+  skip,
+  keyPart,
+}: LimiterOptions): RequestHandler {
   return rateLimit({
     windowMs,
     limit,
     skip,
+    keyGenerator: keyPart
+      ? (req) => `${ipKey(req)}|${(keyPart(req) ?? '').toLowerCase().slice(0, 200)}`
+      : ipKey,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (_req, res) => {
@@ -37,14 +51,41 @@ export function buildLimiter({ windowMs, limit, message, skip }: LimiterOptions)
   });
 }
 
+const bodyField = (field: string) => (req: Request) => {
+  const value = (req.body as Record<string, unknown> | undefined)?.[field];
+  return typeof value === 'string' ? value.trim() : undefined;
+};
+
 /** Created per app instance so each test app gets its own in-memory counters. */
 export function createLimiters(enabled: boolean, internalKey?: string): Limiters {
-  if (!enabled) return { global: passthrough };
+  if (!enabled) {
+    return Object.fromEntries(
+      Object.keys(RATE_LIMITS).map((name) => [name, passthrough]),
+    ) as Limiters;
+  }
   return {
     global: buildLimiter({
       ...RATE_LIMITS.global,
       message: 'Too many requests, please slow down',
       skip: (req) => isTrustedServer(req.get('x-internal-key'), internalKey),
+    }),
+    login: buildLimiter({
+      ...RATE_LIMITS.login,
+      message: 'Too many sign-in attempts. Try again in 15 minutes, or reset your password.',
+      keyPart: bodyField('identifier'),
+    }),
+    loginIp: buildLimiter({
+      ...RATE_LIMITS.loginIp,
+      message: 'Too many sign-in attempts from this network. Try again in 15 minutes.',
+    }),
+    register: buildLimiter({
+      ...RATE_LIMITS.register,
+      message: 'Too many accounts created from this network. Try again later.',
+    }),
+    accountEmail: buildLimiter({
+      ...RATE_LIMITS.accountEmail,
+      message: 'Too many emails requested. Try again in 15 minutes.',
+      keyPart: bodyField('email'),
     }),
   };
 }

@@ -96,6 +96,7 @@ Rules:
 | `/products`, `/categories`, `/brands`, `/vehicles`, `/reviews` (GET), `/delivery/zones`, `/settings/public`, `/home` | public, cacheable                 | catalogue reads                                                                                                 |
 | `/cart`, `/checkout`                                                                                                 | guest (cart token) or customer    | cart and order placement                                                                                        |
 | `/account`, `/orders`, `/wishlist`, `/reviews` (POST)                                                                | signed-in customer, own data only |                                                                                                                 |
+| `/admin/auth`                                                                                                        | staff                             | admin sign-in, refresh, sign-out (separate cookie)                                                              |
 | `/admin/*`                                                                                                           | staff, by role                    | products, inventory, orders (incl. marking paid), customers, coupons, delivery, reviews, settings, users, audit |
 | `/reports/*`                                                                                                         | Super Admin, Admin                | dashboard, revenue, best sellers                                                                                |
 
@@ -128,8 +129,41 @@ Health: `GET /health` (DB ping). Docs: `GET /api/docs` (admin login required in 
 | Review moderation                       |     ✅      |       ✅        |        ✅         |       —       | write own |
 | Reports, audit log                      |     ✅      | ✅ (audit read) |   stock reports   | order reports |     —     |
 
-Enforced in middleware (`requireRole`) **and** in services for ownership (a customer's order query always filters by
-their own `userId`; a wrong ID answers 404, never 403, so IDs cannot be probed).
+Role groups live in `src/config/roles.ts` (`ROLES.superAdmin`, `management`, `catalog`, `orders`, `staff`) and are
+enforced by `requireStaff(ROLES.x)` on each admin router. Ownership is enforced in services (a customer's order query
+always filters by their own `userId`; a wrong ID answers 404, never 403, so IDs cannot be probed).
+
+### Authentication
+
+|                          | Storefront (customers)               | Admin dashboard (staff)                          |
+| ------------------------ | ------------------------------------ | ------------------------------------------------ |
+| Sign in                  | `POST /auth/login`                   | `POST /admin/auth/login` (staff roles only)      |
+| Refresh / sign out       | `POST /auth/refresh`, `/auth/logout` | `POST /admin/auth/refresh`, `/admin/auth/logout` |
+| Refresh cookie           | `can_rt`, path `/api/v1/auth`        | `can_admin_rt`, path `/api/v1/admin/auth`        |
+| Token audience           | `storefront`                         | `admin`                                          |
+| Session length (sliding) | `CUSTOMER_SESSION_TTL` (30 days)     | `STAFF_SESSION_TTL` (7 days)                     |
+
+- **Access token**: JWT (HS256, 15 minutes) with `sub`, `role`, `sid` (session id) and the app audience. The client
+  keeps it in memory and sends `Authorization: Bearer …`. Admin routes accept only `admin`-audience tokens, so a token
+  stolen from the storefront is useless against the admin API.
+- **Refresh token**: 256-bit random value in an httpOnly cookie, stored only as a SHA-256 hash in `Session`, bound to
+  its app (`Session.client`). Each refresh rotates it. A token reused within 10 seconds (two tabs) gets a fresh session;
+  reused later, it is treated as stolen and the whole session family is revoked.
+- **Staff checks are live**: `requireStaff` re-reads the session and account on every admin request, so signing out,
+  suspending an account or changing a role takes effect immediately, not when the token expires.
+- **Sign-in** accepts an email or a phone number in any common Kenyan format. Unknown accounts and wrong passwords get
+  the same answer and timing. Limits: 10 attempts per 15 minutes per IP and account, 100 per IP (shared mobile IPs).
+- **Self-service** (any signed-in user, either app): `GET/PATCH /auth/me` (email change needs the password and
+  re-confirmation), `PATCH /auth/me/password` (signs out other devices), `POST /auth/logout-all`.
+- **Email links** (`AuthToken`, hashed, single-use, newest only): confirm email (48 h), reset password (1 h), staff
+  invitation (72 h). `POST /auth/forgot-password` answers the same whether or not the email exists. A reset signs the
+  account out everywhere. Links point to the storefront for customers and to the admin for staff.
+- **Staff accounts** (`/admin/users`, Super Admin only): invite by email or create with a password; change role or
+  status (suspending signs them out everywhere); nobody can change their own role or status, and the last active
+  Super Admin can never be demoted or disabled (rows are locked, so even simultaneous changes are safe).
+- **Audit log**: staff sign-ins and every staff-account change, with before/after values and IP.
+- **API docs** in production require HTTP Basic sign-in as an active Super Admin or Admin.
+- Expired sessions and old email tokens are deleted daily by the server.
 
 ### Mobile-first decisions (the storefront is used mostly on phones)
 
@@ -171,7 +205,7 @@ shop directly (on delivery or in store); staff then mark the order paid in the a
 | Area       | Table                         | Purpose and key fields                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Identity   | `User`                        | customers and staff; `fullName`, `email` (unique), `phone` (unique, normalised `2547…`), `passwordHash`, `role` (`SUPER_ADMIN`, `ADMIN`, `INVENTORY_MANAGER`, `ORDER_MANAGER`, `CUSTOMER`), `status` (`ACTIVE`, `SUSPENDED`, `DISABLED`), `emailVerifiedAt`, `lastLoginAt`                                                                                                                                                                                                              |
-|            | `Session`                     | one row per refresh token (hashed); `familyId` for rotation and stolen-token detection; `expiresAt`, `revokedAt`                                                                                                                                                                                                                                                                                                                                                                        |
+|            | `Session`                     | one row per refresh token (hashed); `client` (`STOREFRONT`/`ADMIN`); `familyId` for rotation and stolen-token detection; `expiresAt`, `revokedAt`, `replacedAt`                                                                                                                                                                                                                                                                                                                         |
 |            | `AuthToken`                   | hashed single-use tokens for email verification and password reset                                                                                                                                                                                                                                                                                                                                                                                                                      |
 |            | `Address`                     | customer delivery addresses: recipient, phone, county, town, area, street, landmark, optional delivery zone, `isDefault`                                                                                                                                                                                                                                                                                                                                                                |
 | Catalogue  | `Category`                    | tree via `parentId`; `slug` (unique), `status`, `isFeatured`, `sortOrder`, image, SEO fields                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -275,12 +309,16 @@ car-accessories-nbo-backend/
       banners; `--demo` adds 28 sample products, `--remove-demo` deletes them
 - [x] Tests: database constraints, money, order numbers under concurrency, seed idempotency
 
-### Phase 3 — Authentication and authorization
+### Phase 3 — Authentication and authorization ✅
 
-- [ ] Register, login (email/phone), refresh rotation with reuse detection, logout, logout everywhere
-- [ ] Email verification, forgot/reset password, change password; mailer
-- [ ] `requireAuth`, `requireRole`, ownership checks; staff user management; audit log helper
-- [ ] Docs protected by admin login in production
+- [x] Register, sign in with email or phone, refresh rotation with reuse detection, sign out, sign out everywhere
+- [x] Separate storefront and admin sessions (cookies, token audiences, `Session.client`), live staff checks
+- [x] Email confirmation, forgot/reset password, change password, profile update; mailer (logs when SMTP is unset)
+- [x] `requireAuth`, `optionalAuth`, `requireStaff(roles)`, role groups; audit log helper
+- [x] Staff management (`/admin/users`): invite, roles, suspend, sign out everywhere, last-Super-Admin protection
+- [x] API docs behind an admin login in production; daily pruning of expired sessions and tokens
+- [x] Tests: 70 new (registration, sign-in, rate limits, rotation and theft detection, verification, resets, roles,
+      staff management incl. a concurrency test, docs protection)
 
 ### Phase 4 — Categories, brands and product management
 
@@ -294,6 +332,7 @@ car-accessories-nbo-backend/
 
 ### Phase 6 — Checkout and order management
 
+- [ ] Customer delivery addresses (`/account/addresses`)
 - [ ] Checkout quote + place order (atomic stock, coupon, delivery fee, idempotency key)
 - [ ] Order lifecycle with allowed transitions, status history, customer tracking/cancellation, admin management
 

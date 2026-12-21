@@ -25,6 +25,13 @@ export const PAGINATION = {
  */
 export const RATE_LIMITS = {
   global: { windowMs: 60_000, limit: 300 },
+  /** Per IP + account: one person guessing a password, without locking out a shared IP. */
+  login: { windowMs: 15 * 60_000, limit: 10 },
+  /** Per IP, all accounts: a shared mobile IP has many honest users, so this is loose. */
+  loginIp: { windowMs: 15 * 60_000, limit: 100 },
+  register: { windowMs: 60 * 60_000, limit: 20 },
+  /** Forgot password / resend verification, per IP + email. */
+  accountEmail: { windowMs: 15 * 60_000, limit: 5 },
 } as const;
 
 export const CACHE_HEADERS = {
@@ -35,3 +42,28 @@ export const CACHE_HEADERS = {
 } as const;
 
 export const BODY_LIMIT = '1mb';
+
+export const AUTH = {
+  bcryptCost: 12,
+  passwordMinLength: 8,
+  /** Refresh cookies: one per app, each only sent to its own auth paths. */
+  cookies: {
+    STOREFRONT: { name: 'can_rt', path: '/api/v1/auth' },
+    ADMIN: { name: 'can_admin_rt', path: '/api/v1/admin/auth' },
+  },
+  /**
+   * A just-rotated refresh token may be presented again for a few seconds
+   * (two tabs refreshing at once); after that a reuse means theft.
+   */
+  refreshReuseGraceMs: 10_000,
+  emailVerificationTtlMs: 48 * 60 * 60_000,
+  passwordResetTtlMs: 60 * 60_000,
+  staffInviteTtlMs: 72 * 60 * 60_000,
+} as const;
+
+/** Storefront pages that consume emailed links. */
+export const LINK_PATHS = {
+  verifyEmail: '/verify-email',
+  resetPassword: '/reset-password',
+  setPassword: '/set-password',
+} as const;

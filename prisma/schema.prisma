@@ -66,21 +66,29 @@ model User {
   @@index([fullName(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_fullName_trgm_idx")
 }
 
+/// Which app a session belongs to. Storefront and admin sessions use separate
+/// cookies and token audiences, so one can never be exchanged for the other.
+enum SessionClient {
+  STOREFRONT
+  ADMIN
+}
+
 /// One row per refresh token. Rotation keeps the familyId; reusing a rotated
 /// token revokes the whole family (stolen-token detection).
 model Session {
-  id         String    @id @default(cuid())
+  id         String        @id @default(cuid())
   userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// SHA-256 of the refresh token; the token itself is never stored.
-  tokenHash  String    @unique
+  tokenHash  String        @unique
   familyId   String
+  client     SessionClient @default(STOREFRONT)
   userAgent  String?
   ip         String?
   expiresAt  DateTime
   revokedAt  DateTime?
   replacedAt DateTime?
-  createdAt  DateTime  @default(now())
+  createdAt  DateTime      @default(now())
 
   @@index([userId])
   @@index([familyId])

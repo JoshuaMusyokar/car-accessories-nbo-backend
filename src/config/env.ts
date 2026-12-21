@@ -20,6 +20,24 @@ const envSchema = z.object({
     blankToUndefined,
     z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   ),
+  /** Signs the 15-minute access tokens. At least 32 random characters. */
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+  JWT_ACCESS_TTL: z.string().default('15m'),
+  /** How long a customer stays signed in without activity (sliding). Long, for phones. */
+  CUSTOMER_SESSION_TTL: z.string().default('30d'),
+  /** How long a staff member stays signed in to the admin without activity (sliding). */
+  STAFF_SESSION_TTL: z.string().default('7d'),
+  /**
+   * `lax` when the storefront/admin and the API share a site (shop.example.com +
+   * api.example.com). `none` only when they are on different sites (requires HTTPS).
+   */
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  /** Leave SMTP_HOST empty in development: emails are logged instead of sent. */
+  SMTP_HOST: z.preprocess(blankToUndefined, z.string().optional()),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.preprocess(blankToUndefined, z.string().optional()),
+  SMTP_PASS: z.preprocess(blankToUndefined, z.string().optional()),
+  MAIL_FROM: z.string().default('Car Accessories NBO <no-reply@caraccessoriesnbo.co.ke>'),
   /**
    * Shared secret the storefront's server sends as `x-internal-key` so its
    * page rendering (a few shared hosting IPs) is not caught by the per-IP
@@ -48,6 +66,10 @@ export const env = loadEnv();
 
 export const isProduction = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
+
+if (env.COOKIE_SAMESITE === 'none' && !isProduction && !isTest) {
+  process.stderr.write('COOKIE_SAMESITE=none only works over HTTPS (production).\n');
+}
 
 /** Base URLs without a trailing slash. */
 export const urls = {

@@ -12,11 +12,14 @@ import { pingDatabase } from './lib/prisma.ts';
 import { errorHandler } from './middleware/error-handler.ts';
 import { notFoundHandler } from './middleware/not-found.ts';
 import { createLimiters } from './middleware/rate-limit.ts';
+import { verifyDocsCredentials } from './modules/auth/auth.service.ts';
 import { apiRoutes } from './routes/index.ts';
 
 export interface AppOptions {
   /** Defaults to on, except under NODE_ENV=test. */
   rateLimits?: boolean;
+  /** Require an admin login for /api/docs. Defaults to on in production. */
+  protectDocs?: boolean;
 }
 
 /** Builds the Express app without listening, so tests can drive it with Supertest. */
@@ -87,11 +90,9 @@ export function createApp(options: AppOptions = {}): Express {
     }
   });
 
-  // API docs. Not served in production until admin login exists to protect them (Phase 3).
-  const docsGuard: RequestHandler = isProduction
-    ? (_req, _res, next) => next('route')
-    : (_req, _res, next) => next();
-  app.get('/api/docs', docsGuard, (_req, res) => {
+  // API docs: open in development; in production behind an Admin/Super Admin login.
+  const docsGuard = createDocsGuard(options.protectDocs ?? isProduction);
+  app.get('/api/docs', limiters.loginIp, docsGuard, (_req, res) => {
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https:; connect-src 'self'",
@@ -108,4 +109,27 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;
+}
+
+/**
+ * HTTP Basic auth with a Super Admin or Admin email and password. The browser
+ * shows its own sign-in prompt, so the docs need no login page.
+ */
+export function createDocsGuard(enabled: boolean): RequestHandler {
+  if (!enabled) return (_req, _res, next) => next();
+  return async (req, res, next) => {
+    const header = req.headers.authorization ?? '';
+    if (header.startsWith('Basic ')) {
+      const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+      const idx = decoded.indexOf(':');
+      if (idx > 0 && (await verifyDocsCredentials(decoded.slice(0, idx), decoded.slice(idx + 1)))) {
+        return next();
+      }
+    }
+    res.setHeader('WWW-Authenticate', 'Basic realm="API docs", charset="UTF-8"');
+    res.status(401).json({
+      success: false,
+      error: { code: 'UNAUTHORIZED', message: 'Admin sign-in required' },
+    });
+  };
 }

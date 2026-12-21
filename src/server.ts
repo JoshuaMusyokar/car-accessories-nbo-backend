@@ -4,11 +4,23 @@ import { APP_NAME } from './config/constants.ts';
 import { env } from './config/env.ts';
 import { logger } from './lib/logger.ts';
 import { prisma } from './lib/prisma.ts';
+import { pruneExpiredAuthData } from './modules/auth/session.service.ts';
 
 const SHUTDOWN_TIMEOUT_MS = 15_000;
+const DAY_MS = 86_400_000;
+
+/** Deletes long-expired sessions and email tokens; failures are logged, never fatal. */
+function pruneAuthData() {
+  pruneExpiredAuthData()
+    .then((removed) => logger.info(removed, 'Pruned expired auth data'))
+    .catch((err: unknown) => logger.error({ err }, 'Pruning auth data failed'));
+}
 
 async function main() {
   await prisma.$connect();
+  pruneAuthData();
+  const pruneTimer = setInterval(pruneAuthData, DAY_MS);
+  pruneTimer.unref();
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {
@@ -38,6 +50,7 @@ async function main() {
 
     // Stop accepting connections and close idle keep-alive sockets, so
     // server.close resolves once in-flight requests have finished.
+    clearInterval(pruneTimer);
     const closed = new Promise<void>((resolve) => server.close(() => resolve()));
     server.closeIdleConnections();
     await closed;

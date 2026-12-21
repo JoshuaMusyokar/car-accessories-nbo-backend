@@ -84,6 +84,19 @@ before each file. Stock, money and order logic is tested against real transactio
 Before a change is considered done: `npm run typecheck && npm run lint && npm run format:check && npm test`.
 CI (GitHub Actions) runs the same checks plus `npm run build` on every push and pull request.
 
+## Authentication (summary)
+
+- Customers: `POST /api/v1/auth/register` or `/auth/login` (email **or** phone). Staff: `POST /api/v1/admin/auth/login`.
+- The response body has a 15-minute access token (send `Authorization: Bearer …`); the refresh token is an httpOnly
+  cookie (`can_rt` storefront, `can_admin_rt` admin). Call the matching `/refresh` endpoint with
+  `credentials: 'include'` to get a new access token.
+- The first Super Admin comes from the seed (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`); further staff are invited
+  from `/api/v1/admin/users`.
+- Without `SMTP_HOST`, emails (confirmation, password reset, staff invitations) are written to the log instead of
+  sent.
+
+Full design: [docs/ARCHITECTURE.md › Authentication](docs/ARCHITECTURE.md#authentication).
+
 ## API conventions
 
 - Base path `/api/v1`. Success: `{ "success": true, "data": …, "meta"?: { page, limit, total, totalPages } }`.

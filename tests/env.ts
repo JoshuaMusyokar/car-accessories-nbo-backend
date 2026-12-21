@@ -19,6 +19,8 @@ export function applyTestEnv(): void {
     ADMIN_URL: 'http://localhost:5173',
     PUBLIC_API_URL: 'http://localhost:4000',
     INTERNAL_API_KEY: 'test-internal-key-0123456789abcdefghijklmnop',
+    JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdefghijklmnop',
+    SMTP_HOST: '',
     LOG_LEVEL: 'silent',
   });
 }

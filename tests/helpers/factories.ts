@@ -1,4 +1,10 @@
+import bcrypt from 'bcryptjs';
+import type { UserRole, UserStatus } from '../../src/generated/prisma/enums.ts';
 import { prisma } from '../../src/lib/prisma.ts';
+
+export const PASSWORD = 'Passw0rd-test';
+/** Hashed once (cost 12 takes ~250 ms) and shared by every test user. */
+const PASSWORD_HASH = bcrypt.hashSync(PASSWORD, 12);
 
 let n = 0;
 const next = () => `${Date.now().toString(36)}${(n++).toString(36)}`;
@@ -39,13 +45,30 @@ export async function createProduct(
   });
 }
 
-export async function createCustomer() {
+export async function createUser(
+  overrides: Partial<{
+    role: UserRole;
+    status: UserStatus;
+    email: string;
+    phone: string | null;
+    fullName: string;
+    verified: boolean;
+  }> = {},
+) {
   const id = next();
   return prisma.user.create({
     data: {
-      fullName: `Customer ${id}`,
-      email: `customer-${id}@example.com`,
-      passwordHash: 'not-a-real-hash',
+      fullName: overrides.fullName ?? `User ${id}`,
+      email: overrides.email ?? `user-${id}@example.com`,
+      phone: overrides.phone === undefined ? null : overrides.phone,
+      role: overrides.role ?? 'CUSTOMER',
+      status: overrides.status ?? 'ACTIVE',
+      passwordHash: PASSWORD_HASH,
+      emailVerifiedAt: overrides.verified === false ? null : new Date(),
     },
   });
 }
+
+export const createCustomer = () => createUser({ role: 'CUSTOMER' });
+export const createStaff = (role: UserRole = 'SUPER_ADMIN', status: UserStatus = 'ACTIVE') =>
+  createUser({ role, status });
