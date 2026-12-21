@@ -91,5 +91,13 @@ export function createLimiters(enabled: boolean, internalKey?: string): Limiters
       ...RATE_LIMITS.coupon,
       message: 'Too many coupon attempts. Try again in 15 minutes.',
     }),
+    checkout: buildLimiter({
+      ...RATE_LIMITS.checkout,
+      message: 'Too many orders from this network. Try again in a few minutes.',
+    }),
+    orderTrack: buildLimiter({
+      ...RATE_LIMITS.orderTrack,
+      message: 'Too many order lookups. Try again in 15 minutes.',
+    }),
   };
 }

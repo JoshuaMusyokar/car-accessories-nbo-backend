@@ -34,6 +34,10 @@ export const RATE_LIMITS = {
   accountEmail: { windowMs: 15 * 60_000, limit: 5 },
   /** Coupon code attempts, per IP: stops guessing codes without bothering real shoppers. */
   coupon: { windowMs: 15 * 60_000, limit: 20 },
+  /** Placing orders, per IP: generous for shared mobile IPs, stops scripted order spam. */
+  checkout: { windowMs: 15 * 60_000, limit: 30 },
+  /** Guest order lookups by order number + phone, per IP: stops guessing order numbers. */
+  orderTrack: { windowMs: 15 * 60_000, limit: 20 },
 } as const;
 
 export const CACHE_HEADERS = {
@@ -68,6 +72,10 @@ export const LINK_PATHS = {
   verifyEmail: '/verify-email',
   resetPassword: '/reset-password',
   setPassword: '/set-password',
+  /** Signed-in customers: /account/orders/CAN-2612-00042. */
+  accountOrders: '/account/orders',
+  /** Guests: /track-order?number=…  (they confirm with their phone number). */
+  trackOrder: '/track-order',
 } as const;
 
 /**
@@ -107,3 +115,11 @@ export const CART = {
 } as const;
 
 export const WISHLIST = { maxItems: 200 } as const;
+
+export const ADDRESSES = { maxPerCustomer: 10 } as const;
+
+export const CHECKOUT = {
+  /** Header with a client-generated key; a retried "Place order" returns the same order. */
+  idempotencyHeader: 'idempotency-key',
+  idempotencyKeyPattern: /^[A-Za-z0-9_-]{16,100}$/,
+} as const;

@@ -26,8 +26,8 @@ export function authRoutes(limiters: Limiters): ApiRouter {
       description: SESSION_NOTE,
       body: registerBody,
       status: 201,
+      limit: limiters.register,
     },
-    limiters.register,
     controller.register,
   );
   r.post(
@@ -36,9 +36,8 @@ export function authRoutes(limiters: Limiters): ApiRouter {
       summary: 'Sign in to the storefront with email or phone',
       description: `${SESSION_NOTE} Phone numbers are accepted in any common format (0712…, +254 712…).`,
       body: loginBody,
+      limit: [limiters.loginIp, limiters.login],
     },
-    limiters.loginIp,
-    limiters.login,
     controller.login('STOREFRONT'),
   );
   r.post(
@@ -79,8 +78,11 @@ export function authRoutes(limiters: Limiters): ApiRouter {
 
   r.post(
     '/verify-email',
-    { summary: 'Confirm an email address with the emailed token', body: tokenBody },
-    limiters.loginIp,
+    {
+      summary: 'Confirm an email address with the emailed token',
+      body: tokenBody,
+      limit: limiters.loginIp,
+    },
     controller.verifyEmail,
   );
   r.post(
@@ -95,8 +97,8 @@ export function authRoutes(limiters: Limiters): ApiRouter {
       summary: 'Email a password reset link',
       description: 'Always answers the same way, whether or not the email is registered.',
       body: emailBody,
+      limit: limiters.accountEmail,
     },
-    limiters.accountEmail,
     controller.forgotPassword,
   );
   r.post(
@@ -104,8 +106,8 @@ export function authRoutes(limiters: Limiters): ApiRouter {
     {
       summary: 'Set a new password with the emailed token (also completes staff invitations)',
       body: resetPasswordBody,
+      limit: limiters.loginIp,
     },
-    limiters.loginIp,
     controller.resetPassword,
   );
   return r;
@@ -116,9 +118,12 @@ export function adminAuthRoutes(limiters: Limiters): ApiRouter {
   const r = createApiRouter({ path: '/admin/auth', tag: 'Admin: Auth', secured: false });
   r.post(
     '/login',
-    { summary: 'Staff sign-in to the admin dashboard', description: SESSION_NOTE, body: loginBody },
-    limiters.loginIp,
-    limiters.login,
+    {
+      summary: 'Staff sign-in to the admin dashboard',
+      description: SESSION_NOTE,
+      body: loginBody,
+      limit: [limiters.loginIp, limiters.login],
+    },
     controller.login('ADMIN'),
   );
   r.post(

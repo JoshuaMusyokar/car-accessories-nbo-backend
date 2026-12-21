@@ -116,6 +116,16 @@ Full rules: [docs/ARCHITECTURE.md › Catalogue](docs/ARCHITECTURE.md#catalogue)
 
 Full rules: [docs/ARCHITECTURE.md › Cart, wishlist and coupons](docs/ARCHITECTURE.md#cart-wishlist-and-coupons).
 
+## Checkout and orders (summary)
+
+- `GET /api/v1/checkout/options`, `POST /checkout/quote`, `POST /checkout` (send an `Idempotency-Key` header per
+  order attempt). No online payment: orders start unpaid and staff mark them paid in the admin.
+- Customers: `/api/v1/account/addresses`, `/api/v1/orders` (list, detail, cancel). Guests:
+  `GET /api/v1/orders/track?number=…&phone=…`.
+- Admin: `/api/v1/admin/orders` (list, counts, status, payment, notes).
+
+Full rules: [docs/ARCHITECTURE.md › Checkout and orders](docs/ARCHITECTURE.md#checkout-and-orders).
+
 ## API conventions
 
 - Base path `/api/v1`. Success: `{ "success": true, "data": …, "meta"?: { page, limit, total, totalPages } }`.

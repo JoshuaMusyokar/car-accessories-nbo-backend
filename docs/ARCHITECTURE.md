@@ -68,7 +68,8 @@ Rules:
 | -------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `auth`               | register, login (email **or** phone), refresh, logout, verify email, forgot/reset password, change password |
 | `users`              | admin: staff accounts and roles (Super Admin only), activate/deactivate                                     |
-| `customers`          | customer profile and addresses (self); admin customer list and order history                                |
+| `addresses`          | the customer's delivery address book (`/account/addresses`), zone matched from county and town              |
+| `customers`          | admin customer list and order history (Phase 9)                                                             |
 | `catalog/categories` | category tree (parent/child), public + admin CRUD                                                           |
 | `catalog/brands`     | product brands (e.g. Baseus, 3M), public + admin CRUD                                                       |
 | `catalog/vehicles`   | vehicle makes/models for "fits your car" accessories (fitment filter)                                       |
@@ -231,6 +232,50 @@ always filters by their own `userId`; a wrong ID answers 404, never 403, so IDs 
   ids, `GET /wishlist/ids` lets cards show hearts cheaply, `POST /wishlist/merge` folds in hearts saved while signed
   out. Up to 200 items; products that leave the shop are hidden.
 
+### Checkout and orders
+
+- **Addresses** (`/account/addresses`, signed-in customers): up to 10, exactly one default (the first address,
+  or the one marked default; deleting it promotes the next). Phones are normalised (0712… → 254712…). The
+  delivery zone is matched from county and town (a zone listing the town, else a county-wide zone with no towns),
+  unless the customer picks one.
+- **`GET /checkout/options`**: active zones with fees and days, pickup on/off and address, guest checkout on/off,
+  payment instructions and the free-delivery threshold, in one request for the checkout screen.
+- **`POST /checkout/quote`**: the total as it would be placed now: live prices, stock, the cart's coupon and the
+  delivery fee for the chosen zone (or the saved address's zone), with `problems` (field or line + message) and
+  `canPlaceOrder`.
+- **`POST /checkout`** (guests with `x-cart-token`, customers with their Bearer token; rate limited 30 per 15 min
+  per IP), one transaction:
+  1. the cart is locked; the `Idempotency-Key` header (required) is checked, so a retry or a double tap returns
+     the order already placed (200) instead of a second one;
+  2. the cart's products are locked in id order (the same order as stock adjustments and cancellations, so they
+     never deadlock), and the coupon row is locked so its usage limit holds under concurrency;
+  3. prices, stock, coupon and fee are re-checked: unavailable or short lines and a coupon that no longer
+     applies are a 409 with details; `expectedTotal` (optional) refuses a total that changed since the quote;
+  4. the order (`CAN-YYMM-NNNNN` from `Counter`), item snapshots, the first status history row and a delivery
+     record are written; stock is taken with a guarded update (never below zero) and `SALE` ledger rows; the
+     coupon use is recorded; low-stock alerts fire; the cart is emptied; order staff get an in-app alert.
+     After commit the customer gets a confirmation email (with the payment instructions) and the store gets an
+     alert at `orderAlertEmail` (or the store email). Guests must give name, email and phone; customers default to
+     their account details. Delivery fee: free with a free-delivery coupon, or when the total after discount
+     reaches the zone's threshold (else the store-wide one); pickup is free.
+- **No online payment.** Orders start `PENDING` / `UNPAID`. Staff record payments in the admin
+  (`PATCH /admin/orders/:id/payment`): UNPAID → PAID (optional reference such as the M-Pesa code they received),
+  PAID → UNPAID to correct a mistake, PAID → REFUNDED for a cancelled order.
+- **Status flow** (`PATCH /admin/orders/:id/status`, order staff): PENDING → CONFIRMED → PROCESSING →
+  READY_FOR_DISPATCH → SHIPPED → DELIVERED. Pickup orders skip SHIPPED (collected = DELIVERED). CANCELLED is
+  possible any time before delivery and returns stock (`ORDER_CANCELLED` ledger rows) and the coupon use;
+  REFUNDED follows DELIVERED for paid orders only (returned goods) and restocks (`RETURN`). Stock goes back
+  exactly once: the first writer to set `stockReleasedAt` does it. Every change writes a history row (the note is
+  shown to the customer), an audit row, an in-app notification for the customer and an email for the main steps.
+  The admin order shows `nextStatuses`; internal `adminNotes` never reach the customer.
+- **Customers** (`/orders`): their orders (lean rows with one thumbnail), detail with timeline and delivery
+  status, and cancel while unpaid and in a status the store allows (`customerCancellableStatuses`, default
+  PENDING and CONFIRMED). **Guests** track an order at `GET /orders/track?number=…&phone=…` (the phone on the
+  order, any format; a wrong pair is a 404; rate limited 20 per 15 min).
+- **Admin list** (`/admin/orders`, every staff role can read): search by order number, name, email or phone (any
+  format), filter by status (several), payment, method, guest/account and Nairobi date range, sort by date or
+  total; `/admin/orders/counts` for the status tabs (plus delivered-but-unpaid orders to chase).
+
 ### Mobile-first decisions (the storefront is used mostly on phones)
 
 - **Lean list payloads**: product cards return only what a card shows (name, slug, price, discount, rating,
@@ -307,12 +352,14 @@ shop directly (on delivery or in store); staff then mark the order paid in the a
 - Categories and vehicle makes in use cannot be deleted (`RESTRICT`); deleting a product never deletes order history
   (`OrderItem.productId` becomes null, the snapshot stays).
 
-### Rules enforced in code (later phases)
+### Rules enforced in code
 
 - Cancelling or refunding returns stock once (guarded by `stockReleasedAt`), with ledger rows.
-- Coupon limits are checked and `usedCount` incremented in the order transaction.
+- Coupon limits are checked and `usedCount` incremented in the order transaction (a cancellation gives the use
+  back).
 - Order numbers come from `Counter` inside the order transaction (no duplicates under concurrency).
-- Reports read `Order`/`OrderItem` rows (revenue = orders marked paid and not refunded), never cached counters.
+- Rate limiters run before validation, so malformed requests count towards the limit too.
+- Reports (Phase 9) read `Order`/`OrderItem` rows (revenue = orders marked paid and not refunded), never cached counters.
 
 ---
 
@@ -407,11 +454,17 @@ car-accessories-nbo-backend/
 - [x] Tests: 22 new (coupon rules and admin, guest and customer carts, merge, concurrency, coupon limits,
       wishlist)
 
-### Phase 6 — Checkout and order management
+### Phase 6 — Checkout and order management ✅
 
-- [ ] Customer delivery addresses (`/account/addresses`)
-- [ ] Checkout quote + place order (atomic stock, coupon, delivery fee, idempotency key)
-- [ ] Order lifecycle with allowed transitions, status history, customer tracking/cancellation, admin management
+- [x] Customer delivery addresses (`/account/addresses`) with zone matching
+- [x] Checkout options, quote and place order (locked stock, coupon limits, delivery fee, idempotency key,
+      expected total), confirmation and store alert emails, staff alerts
+- [x] Order lifecycle with allowed transitions, status history, stock and coupon return, customer notifications
+      and emails; customer orders and cancellation; guest tracking by order number + phone
+- [x] Admin orders: list/search/filter, counts, status changes, payments recorded by staff, internal notes, audit
+- [x] Rate limiters moved ahead of validation on every route
+- [x] Tests: 26 new (addresses, quote, guest and customer checkout, idempotent retries, stock and coupon races,
+      cancellation, tracking, admin lifecycle, payments, refunds, roles)
 
 ### Phase 7 — Payments ❌ removed
 

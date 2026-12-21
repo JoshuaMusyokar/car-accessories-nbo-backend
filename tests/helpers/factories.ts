@@ -140,3 +140,38 @@ export async function createCoupon(
     data: { code: `SAVE${next().toUpperCase()}`, type: 'PERCENTAGE', value: 10, ...overrides },
   });
 }
+
+export async function createZone(
+  overrides: Partial<{
+    name: string;
+    county: string;
+    towns: string[];
+    fee: number;
+    freeDeliveryThreshold: number | null;
+    estimatedDaysMin: number;
+    estimatedDaysMax: number;
+    isActive: boolean;
+  }> = {},
+) {
+  return prisma.deliveryZone.create({
+    data: { name: `Zone ${next()}`, county: 'Nairobi', towns: ['Nairobi'], fee: 300, ...overrides },
+  });
+}
+
+/** The store settings singleton (missing by default in tests). */
+export async function createSettings(
+  overrides: Partial<{
+    allowGuestCheckout: boolean;
+    pickupEnabled: boolean;
+    freeDeliveryThreshold: number | null;
+    paymentInstructions: string | null;
+    orderAlertEmail: string | null;
+    customerCancellableStatuses: ('PENDING' | 'CONFIRMED' | 'PROCESSING')[];
+  }> = {},
+) {
+  return prisma.storeSetting.upsert({
+    where: { id: 'default' },
+    update: overrides,
+    create: { storeName: 'Test', ...overrides },
+  });
+}

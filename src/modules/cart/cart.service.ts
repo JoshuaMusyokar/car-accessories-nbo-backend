@@ -307,3 +307,23 @@ export async function pruneExpiredCarts(): Promise<number> {
   });
   return count;
 }
+
+/**
+ * For checkout: the shopper's cart (a guest cart is merged first when a
+ * customer also sends a cart token), locked for the rest of the transaction.
+ * Null when there is no cart.
+ */
+export async function lockShopperCart(tx: Tx, owner: CartOwner): Promise<{ id: string } | null> {
+  const { cart } = await resolve(tx, owner, false);
+  if (!cart) return null;
+  await lockCart(tx, cart.id);
+  return { id: cart.id };
+}
+
+/** After an order is placed: empty the cart and drop its coupon (the cart itself stays). */
+export async function emptyCart(tx: Tx, cartId: string): Promise<void> {
+  await tx.cartItem.deleteMany({ where: { cartId } });
+  await tx.cart.update({ where: { id: cartId }, data: { couponId: null } });
+}
+
+export { load as loadCartRow };

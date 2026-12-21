@@ -48,8 +48,8 @@ export function cartRoutes(limiters: Limiters): ApiRouter {
         'Refused (400, with the reason) when it does not apply to this cart now. Rate limited.',
       body: applyCouponBody,
       guard,
+      limit: limiters.coupon,
     },
-    limiters.coupon,
     controller.applyCoupon,
   );
   r.delete('/coupon', { summary: 'Remove the coupon', guard }, controller.removeCoupon);

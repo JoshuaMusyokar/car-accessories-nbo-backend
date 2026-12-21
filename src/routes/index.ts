@@ -3,7 +3,9 @@ import type { ApiRouter } from '../lib/api-router.ts';
 import { noStore } from '../middleware/cache.ts';
 import type { Limiters } from '../middleware/rate-limit.ts';
 import { adminAuthRoutes, authRoutes } from '../modules/auth/auth.routes.ts';
+import { addressesRoutes } from '../modules/addresses/addresses.routes.ts';
 import { cartRoutes } from '../modules/cart/cart.routes.ts';
+import { checkoutRoutes } from '../modules/checkout/checkout.routes.ts';
 import { couponsRoutes } from '../modules/coupons/coupons.routes.ts';
 import { wishlistRoutes } from '../modules/wishlist/wishlist.routes.ts';
 import { adminBrandsRoutes, brandsRoutes } from '../modules/brands/brands.routes.ts';
@@ -11,6 +13,7 @@ import {
   adminCategoriesRoutes,
   categoriesRoutes,
 } from '../modules/categories/categories.routes.ts';
+import { adminOrdersRoutes, ordersRoutes } from '../modules/orders/orders.routes.ts';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes.ts';
 import { productImagesRoutes } from '../modules/product-images/product-images.routes.ts';
 import { adminProductsRoutes, productsRoutes } from '../modules/products/products.routes.ts';
@@ -47,6 +50,11 @@ export function apiRoutes(limiters: Limiters): Router {
     cartRoutes(limiters),
     wishlistRoutes(),
     couponsRoutes(),
+    // Checkout and orders.
+    addressesRoutes(),
+    checkoutRoutes(limiters),
+    ordersRoutes(limiters),
+    adminOrdersRoutes(),
   ];
   for (const m of modules) router.use(m.path, m.router);
 

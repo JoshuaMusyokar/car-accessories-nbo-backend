@@ -3,8 +3,14 @@ import { API_PREFIX } from '../config/constants.ts';
 import { validate } from '../middleware/validate.ts';
 import { registerRoute, type HttpMethod, type RouteDoc } from './openapi.ts';
 
-/** Route docs plus an optional guard that runs before validation (401/403 before 400). */
-export type RouteOptions = RouteDoc & { guard?: RequestHandler };
+/**
+ * Route docs plus middleware that runs before validation: `limit` (rate
+ * limiters, first, so malformed requests count too), then `guard` (401/403 before 400).
+ */
+export type RouteOptions = RouteDoc & {
+  guard?: RequestHandler;
+  limit?: RequestHandler | RequestHandler[];
+};
 
 type RouteAdder = (path: string, doc: RouteOptions, ...handlers: RequestHandler[]) => void;
 
@@ -36,7 +42,9 @@ export function createApiRouter(opts: { path: string; tag: string; secured?: boo
     (method: HttpMethod): RouteAdder =>
     (path, doc, ...handlers) => {
       registerRoute(method, `${base}${path === '/' ? '' : path}`, opts.tag, secured, doc);
-      const middleware: RequestHandler[] = doc.guard ? [doc.guard] : [];
+      const { limit, guard } = doc;
+      const middleware: RequestHandler[] = [...(limit ? [limit].flat() : [])];
+      if (guard) middleware.push(guard);
       if (doc.params || doc.query || doc.body) {
         middleware.push(validate({ params: doc.params, query: doc.query, body: doc.body }));
       }
