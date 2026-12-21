@@ -1,6 +1,7 @@
 import { ROLES } from '../../config/roles.ts';
 import { createApiRouter, type ApiRouter } from '../../lib/api-router.ts';
 import { requireShopper, requireStaff } from '../../middleware/auth.ts';
+import type { Limiters } from '../../middleware/rate-limit.ts';
 import { publicCache } from '../../middleware/cache.ts';
 import { idParam } from '../../utils/zod.ts';
 import * as controller from './reviews.controller.ts';
@@ -32,7 +33,7 @@ export function productReviewsRoutes(): ApiRouter {
 }
 
 /** /api/v1/reviews: a signed-in customer's own reviews. */
-export function reviewsRoutes(): ApiRouter {
+export function reviewsRoutes(limiters: Limiters): ApiRouter {
   const r = createApiRouter({ path: '/reviews', tag: 'Reviews', secured: true });
   const guard = requireShopper;
   r.post(
@@ -43,6 +44,7 @@ export function reviewsRoutes(): ApiRouter {
         'One review per product (409 after that: edit it instead). Reviews are published after moderation; a delivered order with the product marks it a verified purchase.',
       body: createReviewBody,
       status: 201,
+      limit: limiters.reviews,
       guard,
     },
     controller.create,
@@ -54,6 +56,7 @@ export function reviewsRoutes(): ApiRouter {
       summary: 'Edit my review (it goes back to moderation)',
       params: idParam,
       body: updateReviewBody,
+      limit: limiters.reviews,
       guard,
     },
     controller.updateMine,

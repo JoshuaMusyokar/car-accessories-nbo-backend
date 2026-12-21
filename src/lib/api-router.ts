@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { API_PREFIX } from '../config/constants.ts';
+import { accessOf } from '../middleware/auth.ts';
 import { validate } from '../middleware/validate.ts';
 import { registerRoute, type HttpMethod, type RouteDoc } from './openapi.ts';
 
@@ -32,7 +33,13 @@ export interface ApiRouter {
  *   const r = createApiRouter({ path: '/admin/products', tag: 'Admin: Products', secured: true });
  *   r.get('/:id', { summary: 'Get a product', params: idParam }, handler);
  */
-export function createApiRouter(opts: { path: string; tag: string; secured?: boolean }): ApiRouter {
+export function createApiRouter(opts: {
+  path: string;
+  tag: string;
+  secured?: boolean;
+  /** Default guard for every route of this router (a route's own `guard` replaces it). */
+  guard?: RequestHandler;
+}): ApiRouter {
   // mergeParams: nested routers (e.g. /admin/products/:id/images) can read the parent's params.
   const router = Router({ mergeParams: true });
   const secured = opts.secured ?? opts.path.startsWith('/admin');
@@ -41,8 +48,16 @@ export function createApiRouter(opts: { path: string; tag: string; secured?: boo
   const add =
     (method: HttpMethod): RouteAdder =>
     (path, doc, ...handlers) => {
-      registerRoute(method, `${base}${path === '/' ? '' : path}`, opts.tag, secured, doc);
-      const { limit, guard } = doc;
+      const { limit } = doc;
+      // A guard passed as the first handler (`requireAuth, controller.me`) is treated as
+      // the route's guard, so it runs before validation: 401 comes before 400.
+      let guard = doc.guard ?? opts.guard;
+      if (!guard && handlers[0] && accessOf(handlers[0])) guard = handlers.shift();
+      const access = guard ? accessOf(guard) : undefined;
+      registerRoute(method, `${base}${path === '/' ? '' : path}`, opts.tag, secured, doc, {
+        access,
+        rateLimited: limit !== undefined,
+      });
       const middleware: RequestHandler[] = [...(limit ? [limit].flat() : [])];
       if (guard) middleware.push(guard);
       if (doc.params || doc.query || doc.body) {

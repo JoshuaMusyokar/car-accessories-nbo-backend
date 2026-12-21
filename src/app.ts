@@ -92,6 +92,7 @@ export function createApp(options: AppOptions = {}): Express {
   });
 
   // API docs: open in development; in production behind an Admin/Super Admin login.
+  // Every docs route counts towards the sign-in limit, since each one checks a password.
   const docsGuard = createDocsGuard(options.protectDocs ?? isProduction);
   app.get('/api/docs', limiters.loginIp, docsGuard, (_req, res) => {
     res.setHeader(
@@ -100,10 +101,12 @@ export function createApp(options: AppOptions = {}): Express {
     );
     res.type('html').send(swaggerHtml);
   });
-  app.get('/api/docs/swagger-init.js', docsGuard, (_req, res) =>
+  app.get('/api/docs/swagger-init.js', limiters.loginIp, docsGuard, (_req, res) =>
     res.type('application/javascript').send(swaggerInitJs),
   );
-  app.get('/api/docs/openapi.json', docsGuard, (_req, res) => res.json(getOpenApiDocument()));
+  app.get('/api/docs/openapi.json', limiters.loginIp, docsGuard, (_req, res) =>
+    res.json(getOpenApiDocument()),
+  );
 
   // Uploaded images. File names are random and never reused, so they can be cached for a year.
   app.use(

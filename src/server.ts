@@ -1,7 +1,7 @@
 import type { Socket } from 'node:net';
 import { createApp } from './app.ts';
 import { APP_NAME } from './config/constants.ts';
-import { env } from './config/env.ts';
+import { env, isProduction } from './config/env.ts';
 import { logger } from './lib/logger.ts';
 import { prisma } from './lib/prisma.ts';
 import { pruneExpiredAuthData } from './modules/auth/session.service.ts';
@@ -11,9 +11,8 @@ import { pruneOldNotifications } from './modules/notifications/notifications.ser
 const SHUTDOWN_TIMEOUT_MS = 15_000;
 const DAY_MS = 86_400_000;
 
-/** Deletes long-expired sessions, email tokens, guest carts and old read notifications; failures are logged, never fatal. */
-/** Daily housekeeping: expired auth data, guest carts and old read notifications. */
-function pruneAuthData() {
+/** Daily housekeeping: expired auth data, guest carts and old read notifications. Failures are logged, never fatal. */
+function housekeeping() {
   pruneExpiredAuthData()
     .then((removed) => logger.info(removed, 'Pruned expired auth data'))
     .catch((err: unknown) => logger.error({ err }, 'Pruning auth data failed'));
@@ -27,8 +26,11 @@ function pruneAuthData() {
 
 async function main() {
   await prisma.$connect();
-  pruneAuthData();
-  const pruneTimer = setInterval(pruneAuthData, DAY_MS);
+  if (isProduction && !env.SMTP_HOST) {
+    logger.warn('SMTP_HOST is not set: no emails will be sent (orders, password resets, alerts).');
+  }
+  housekeeping();
+  const pruneTimer = setInterval(housekeeping, DAY_MS);
   pruneTimer.unref();
 
   const app = createApp();

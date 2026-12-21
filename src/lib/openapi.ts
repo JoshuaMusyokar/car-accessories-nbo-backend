@@ -7,6 +7,8 @@ import {
 import { z, type ZodType } from 'zod';
 import { APP_NAME } from '../config/constants.ts';
 import { urls } from '../config/env.ts';
+import type { UserRole } from '../generated/prisma/enums.ts';
+import type { Access } from '../middleware/auth.ts';
 import { logger } from './logger.ts';
 
 extendZodWithOpenApi(z);
@@ -19,14 +21,69 @@ registry.registerComponent('securitySchemes', 'bearerAuth', {
   bearerFormat: 'JWT',
 });
 
-const errorSchema = z.object({
-  success: z.literal(false),
-  error: z.object({
-    code: z.string(),
-    message: z.string(),
-    details: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
-  }),
+const errorSchema = registry.register(
+  'Error',
+  z
+    .object({
+      success: z.literal(false),
+      error: z.object({
+        code: z.enum([
+          'VALIDATION_ERROR',
+          'UNAUTHORIZED',
+          'FORBIDDEN',
+          'NOT_FOUND',
+          'CONFLICT',
+          'PAYLOAD_TOO_LARGE',
+          'RATE_LIMITED',
+          'INTERNAL_ERROR',
+        ]),
+        message: z.string(),
+        /** Field errors, for VALIDATION_ERROR and some CONFLICTs. */
+        details: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+      }),
+    })
+    .openapi({ description: 'Every error uses this envelope.' }),
+);
+
+const errorResponse = (description: string) => ({
+  description,
+  content: { 'application/json': { schema: errorSchema } },
 });
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  SUPER_ADMIN: 'Super Admin',
+  ADMIN: 'Admin',
+  INVENTORY_MANAGER: 'Inventory Manager',
+  ORDER_MANAGER: 'Order Manager',
+  CUSTOMER: 'Customer',
+};
+
+function accessLine(access: Access | undefined): string {
+  switch (access?.kind) {
+    case 'staff':
+      return `**Access:** staff (admin token): ${access.roles.map((r) => ROLE_LABELS[r]).join(', ')}.`;
+    case 'shopper':
+      return '**Access:** signed-in customer (storefront token).';
+    case 'auth':
+      return '**Access:** any signed-in user (storefront or admin token).';
+    case 'optional':
+      return '**Access:** guest, or signed-in customer when a token is sent.';
+    default:
+      return '**Access:** public.';
+  }
+}
+
+/** One row per route, for tests that sweep every endpoint (auth, roles). */
+export interface RouteEntry {
+  method: HttpMethod;
+  /** Express path, e.g. /api/v1/admin/products/:id */
+  path: string;
+  secured: boolean;
+  access?: Access;
+  validated: boolean;
+}
+export const routeTable: RouteEntry[] = [];
+const registered = new Set<string>();
 
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
@@ -56,7 +113,16 @@ export function registerRoute(
   tag: string,
   secured: boolean,
   doc: RouteDoc,
+  extra: { access?: Access; rateLimited?: boolean } = {},
 ): void {
+  // Each createApp() call (one per test app) registers the same routes again: keep the first.
+  const key = `${method} ${path}`;
+  if (registered.has(key)) return;
+  registered.add(key);
+  // The guard is the source of truth; the router/route flag only covers routes without one.
+  const isSecured = extra.access ? extra.access.kind !== 'optional' : (doc.secured ?? secured);
+  const validated = Boolean(doc.params || doc.query || doc.body || doc.multipart);
+  routeTable.push({ method, path, secured: isSecured, access: extra.access, validated });
   const openapiPath = path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
   const request: NonNullable<RouteConfig['request']> = {};
   const params = asObject(doc.params);
@@ -101,17 +167,35 @@ export function registerRoute(
     path: openapiPath,
     tags: [tag],
     summary: doc.summary,
-    description: doc.description,
-    security: (doc.secured ?? secured) ? [{ bearerAuth: [] }] : undefined,
+    description: [doc.description, accessLine(extra.access)].filter(Boolean).join('\n\n'),
+    security: isSecured ? [{ bearerAuth: [] }] : undefined,
     request: Object.keys(request).length ? request : undefined,
-    responses: {
-      [status]: success,
-      default: {
-        description: 'Error envelope',
-        content: { 'application/json': { schema: errorSchema } },
-      },
-    },
+    responses: errorResponses(status, success, doc, extra),
   });
+}
+
+function errorResponses(
+  status: number,
+  success: object,
+  doc: RouteDoc,
+  extra: { access?: Access; rateLimited?: boolean },
+) {
+  const access = extra.access;
+  const responses: Record<string, object> = { [status]: success };
+  if (doc.params || doc.query || doc.body || doc.multipart) {
+    responses[400] = errorResponse('VALIDATION_ERROR: see `error.details` for each field');
+  }
+  if (access && access.kind !== 'optional') {
+    responses[401] = errorResponse('UNAUTHORIZED: missing, expired or wrong-app access token');
+  }
+  if (access?.kind === 'staff' && access.roles.length < Object.keys(ROLE_LABELS).length - 1) {
+    responses[403] = errorResponse("FORBIDDEN: the staff member's role cannot do this");
+  }
+  if (doc.params) responses[404] = errorResponse('NOT_FOUND');
+  if (doc.multipart) responses[413] = errorResponse('PAYLOAD_TOO_LARGE: file over the size limit');
+  if (extra.rateLimited) responses[429] = errorResponse('RATE_LIMITED: try again later');
+  responses.default = errorResponse('Any other error (409 CONFLICT, 500 INTERNAL_ERROR)');
+  return responses;
 }
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -137,17 +221,18 @@ export function getOpenApiDocument() {
   return cached;
 }
 
+/** Swagger UI from unpkg, pinned and checked with Subresource Integrity (a tampered CDN file is refused). */
 export const swaggerHtml = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${APP_NAME} API</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css" />
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css" integrity="sha384-wxLW6kwyHktdDGr6Pv1zgm/VGJh99lfUbzSn6HNHBENZlCN7W602k9VkGdxuFvPn" crossorigin="anonymous" />
 </head>
 <body>
   <div id="swagger-ui"></div>
-  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js" crossorigin></script>
+  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js" integrity="sha384-wmyclcVGX/WhUkdkATwhaK1X1JtiNrr2EoYJ+diV3vj4v6OC5yCeSu+yW13SYJep" crossorigin="anonymous"></script>
   <script src="/api/docs/swagger-init.js"></script>
 </body>
 </html>`;

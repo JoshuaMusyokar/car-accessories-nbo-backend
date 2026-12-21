@@ -82,6 +82,10 @@ export function toApiError(err: unknown): ApiError {
   if (e?.type === 'entity.parse.failed')
     return new ApiError('VALIDATION_ERROR', 'Malformed JSON body');
   if (e?.status === 404) return new ApiError('NOT_FOUND', 'Not found');
+  // Other client errors from Express and body-parser (bad charset or encoding, malformed URL).
+  if (typeof e?.status === 'number' && e.status >= 400 && e.status < 500) {
+    return new ApiError('VALIDATION_ERROR', 'Invalid request');
+  }
   return new ApiError('INTERNAL_ERROR', 'Something went wrong');
 }
 

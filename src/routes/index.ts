@@ -30,6 +30,7 @@ import {
   notificationsRoutes,
 } from '../modules/notifications/notifications.routes.ts';
 import { adminCustomersRoutes } from '../modules/customers/customers.routes.ts';
+import { auditRoutes } from '../modules/audit/audit.routes.ts';
 import { reportsRoutes } from '../modules/reports/reports.routes.ts';
 import {
   adminReviewsRoutes,
@@ -86,10 +87,11 @@ export function apiRoutes(limiters: Limiters): Router {
     notificationsRoutes(),
     adminNotificationsRoutes(),
     productReviewsRoutes(),
-    reviewsRoutes(),
+    reviewsRoutes(limiters),
     adminReviewsRoutes(),
     adminCustomersRoutes(),
     reportsRoutes(),
+    auditRoutes(),
   ];
   for (const m of modules) router.use(m.path, m.router);
 

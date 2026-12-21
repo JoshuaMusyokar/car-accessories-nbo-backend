@@ -71,6 +71,20 @@ export const env = loadEnv();
 export const isProduction = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
 
+/**
+ * Production must be served over HTTPS: the refresh cookies are Secure, and
+ * CORS compares exact origins. Catches an http:// URL copied from development.
+ */
+if (isProduction) {
+  const insecure = (['STOREFRONT_URL', 'ADMIN_URL', 'PUBLIC_API_URL'] as const).filter(
+    (k) => !env[k].startsWith('https://'),
+  );
+  if (insecure.length) {
+    process.stderr.write(`In production these must be https:// URLs: ${insecure.join(', ')}\n`);
+    process.exit(1);
+  }
+}
+
 if (env.COOKIE_SAMESITE === 'none' && !isProduction && !isTest) {
   process.stderr.write('COOKIE_SAMESITE=none only works over HTTPS (production).\n');
 }

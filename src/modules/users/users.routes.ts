@@ -7,8 +7,11 @@ import { createStaffBody, listStaffQuery, updateStaffBody } from './users.schema
 
 /** /api/v1/admin/users: staff accounts and roles. Super Admin only. */
 export function usersRoutes(): ApiRouter {
-  const r = createApiRouter({ path: '/admin/users', tag: 'Admin: Staff users' });
-  r.router.use(requireStaff(ROLES.superAdmin));
+  const r = createApiRouter({
+    path: '/admin/users',
+    tag: 'Admin: Staff users',
+    guard: requireStaff(ROLES.superAdmin),
+  });
 
   r.get('/', { summary: 'List staff accounts', query: listStaffQuery }, controller.list);
   r.get('/:id', { summary: 'Get a staff account', params: idParam }, controller.get);

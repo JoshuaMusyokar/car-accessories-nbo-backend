@@ -54,7 +54,7 @@ Chosen so this stack can run on the same server as the other client projects:
 | -------------------- | ------- | ---------------------------------------------------------- |
 | `PORT`               | `4000`  | `npm run dev` / `npm start`                                |
 | `POSTGRES_HOST_PORT` | `5442`  | Postgres published on 127.0.0.1 by docker compose          |
-| `API_PORT`           | `4200`  | API container published on 127.0.0.1 (`docker compose up`) |
+| `API_PORT`           | `4300`  | API container published on 127.0.0.1 (`docker compose up`) |
 
 ## Scripts
 
@@ -160,8 +160,15 @@ cp .env.example .env    # set a strong POSTGRES_PASSWORD
 docker compose up -d --build
 ```
 
-The API container applies pending migrations on start, then serves on `127.0.0.1:${API_PORT}`. Put Caddy (or
-Nginx) in front of it for HTTPS. A deploy guide arrives in Phase 10.
+The API container applies pending migrations on start, then serves on `127.0.0.1:${API_PORT}` behind Caddy.
+Server setup, updates, rollback, backups and the GitHub deploy workflow: **[DEPLOY.md](DEPLOY.md)**.
+
+## Security (summary)
+
+Every route's access comes from its guard and is tested on every route (`tests/routes.test.ts`); tokens are
+pinned and stored hashed; cookie endpoints check the request origin; sensitive endpoints are rate limited; inputs
+are strictly validated and outputs go through mappers. Details:
+[docs/ARCHITECTURE.md › Security measures](docs/ARCHITECTURE.md#security-measures).
 
 ## Project status
 

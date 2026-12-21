@@ -99,5 +99,9 @@ export function createLimiters(enabled: boolean, internalKey?: string): Limiters
       ...RATE_LIMITS.orderTrack,
       message: 'Too many order lookups. Try again in 15 minutes.',
     }),
+    reviews: buildLimiter({
+      ...RATE_LIMITS.reviews,
+      message: 'Too many reviews from this network. Try again later.',
+    }),
   };
 }

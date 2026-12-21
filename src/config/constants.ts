@@ -38,6 +38,8 @@ export const RATE_LIMITS = {
   checkout: { windowMs: 15 * 60_000, limit: 30 },
   /** Guest order lookups by order number + phone, per IP: stops guessing order numbers. */
   orderTrack: { windowMs: 15 * 60_000, limit: 20 },
+  /** Writing or editing reviews, per IP: each new review notifies the stock team. */
+  reviews: { windowMs: 60 * 60_000, limit: 20 },
 } as const;
 
 export const CACHE_HEADERS = {

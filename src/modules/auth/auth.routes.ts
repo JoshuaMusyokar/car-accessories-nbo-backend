@@ -1,3 +1,5 @@
+import { urls } from '../../config/env.ts';
+import { trustedOrigin } from '../../middleware/origin.ts';
 import { createApiRouter, type ApiRouter } from '../../lib/api-router.ts';
 import { requireAuth } from '../../middleware/auth.ts';
 import type { Limiters } from '../../middleware/rate-limit.ts';
@@ -11,6 +13,10 @@ import {
   tokenBody,
   updateMeBody,
 } from './auth.schema.ts';
+
+/** Cookie-only endpoints accept browser requests from their own app only (CSRF). */
+const storefrontOrigin = trustedOrigin(urls.storefront);
+const adminOrigin = trustedOrigin(urls.admin);
 
 const SESSION_NOTE =
   'Returns an access token (send as `Authorization: Bearer …`) and sets the refresh token as an httpOnly cookie.';
@@ -42,10 +48,17 @@ export function authRoutes(limiters: Limiters): ApiRouter {
   );
   r.post(
     '/refresh',
-    { summary: 'Rotate the storefront refresh cookie and get a new access token' },
+    {
+      summary: 'Rotate the storefront refresh cookie and get a new access token',
+      guard: storefrontOrigin,
+    },
     controller.refresh('STOREFRONT'),
   );
-  r.post('/logout', { summary: 'Sign out this device' }, controller.logout('STOREFRONT'));
+  r.post(
+    '/logout',
+    { summary: 'Sign out this device', guard: storefrontOrigin },
+    controller.logout('STOREFRONT'),
+  );
   r.post(
     '/logout-all',
     { summary: 'Sign out of every device', secured: true },
@@ -128,12 +141,12 @@ export function adminAuthRoutes(limiters: Limiters): ApiRouter {
   );
   r.post(
     '/refresh',
-    { summary: 'Rotate the admin refresh cookie and get a new access token' },
+    { summary: 'Rotate the admin refresh cookie and get a new access token', guard: adminOrigin },
     controller.refresh('ADMIN'),
   );
   r.post(
     '/logout',
-    { summary: 'Sign out of the admin on this device' },
+    { summary: 'Sign out of the admin on this device', guard: adminOrigin },
     controller.logout('ADMIN'),
   );
   return r;

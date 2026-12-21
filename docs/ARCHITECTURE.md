@@ -84,7 +84,7 @@ Rules:
 | `delivery`           | delivery zones and fees, pickup option, delivery records and tracking                                       |
 | `reviews`            | ratings and reviews with moderation, rating aggregates on products                                          |
 | `notifications`      | in-app notifications (staff and customers) + email                                                          |
-| `audit`              | audit log of every administrative write                                                                     |
+| `audit`              | audit log viewer (`/admin/audit-logs`); every administrative write is logged via `lib/audit.ts`             |
 | `settings`           | store settings singleton (contacts, payment instructions, delivery and order rules)                         |
 | `banners` / `home`   | homepage banners and the one-call `GET /home` payload                                                       |
 | `reports`            | dashboard stats, sales/revenue, best sellers, low stock, monthly statistics                                 |
@@ -330,6 +330,9 @@ always filters by their own `userId`; a wrong ID answers 404, never 403, so IDs 
   top spenders, recent order); detail with addresses, the 10 latest orders, review and wishlist counts. Never the
   password hash or sessions. `PATCH /:id/status` suspends, disables or reactivates; anything but ACTIVE signs the
   customer out everywhere. Audited with an optional reason.
+- **Audit log** (`GET /admin/audit-logs`, Super Admin and Admin, read only): every administrative write and admin
+  sign-in with the staff member, before/after values, IP and user agent; filter by entity (one order's history), staff
+  member, action or prefix (`order.`) and Nairobi day.
 - **Reports** (`/reports/*`). Days are Nairobi calendar days (SQL buckets `AT TIME ZONE 'Africa/Nairobi'`); empty
   days still appear in series; ranges default to the last 30 days and are capped at 366. _Sales_ = orders not
   cancelled or refunded, by the day placed; _revenue_ = orders marked paid, by the day paid.
@@ -429,6 +432,35 @@ shop directly (on delivery or in store); staff then mark the order paid in the a
 - Rate limiters run before validation, so malformed requests count towards the limit too.
 - Reports (Phase 9) read `Order`/`OrderItem` rows (revenue = orders marked paid and not refunded), never cached counters.
 
+### Security measures
+
+- **Access is declared by the route's guard** (`requireStaff(roles)`, `requireShopper`, `requireAuth`,
+  `optionalShopper`). The router runs it before validation (401/403 before 400), the OpenAPI document derives
+  `security`, an "Access:" line and the 401/403 responses from it, and `tests/routes.test.ts` sweeps all routes:
+  no token → 401, a customer token on staff routes and a staff token on shopper routes → 401, every staff role
+  outside the allowed list → 403, and nonsense ids or empty bodies never produce a 500.
+- **Tokens:** HS256 pinned, separate audiences for storefront and admin; refresh tokens and email tokens stored as
+  SHA-256 hashes; rotation with reuse detection; staff sessions re-checked against the database on every request.
+- **CSRF:** refresh cookies are httpOnly, `Secure` in production and `SameSite=Lax` by default; the cookie-only
+  endpoints (`/auth/refresh`, `/auth/logout` and the admin pair) also refuse a browser `Origin` other than their
+  own app.
+- **Brute force:** sign-in limited per IP + account and per IP; forgot-password per IP + email; coupons, checkout,
+  order tracking and reviews per IP; the Basic-auth docs routes count towards the sign-in limit. Constant-time
+  login (dummy bcrypt hash for unknown accounts).
+- **Input:** Zod on every params/query/body (`.strict()` on writes, so no mass assignment); 1 MB JSON limit;
+  hpp; uploads checked by magic bytes, re-encoded to WebP by sharp with a pixel limit, random file names.
+  SQL is Prisma or tagged-template raw SQL (bound parameters); `Prisma.raw` only takes internal constants.
+- **Output:** mappers decide every field (no password hashes, tokens, cost prices or admin notes in public DTOs);
+  errors never include stack traces or database messages in production; logs carry method, path, status and
+  time only, with auth headers, cookies and secret-looking fields redacted.
+- **Configuration:** env validated at boot (secret lengths; `https://` URLs in production); helmet headers;
+  CORS allowlist of the two app origins; docs behind an Admin login in production, Swagger UI loaded with
+  Subresource Integrity.
+- **Dependencies:** `npm audit --omit=dev` is clean. Two packages under the Prisma CLI are pinned to patched
+  releases with npm `overrides`: `effect` (config loader) and `mysql2` (unused here; Postgres only). Remove the
+  overrides once Prisma ships with the fixed versions. Vitest 3 has dev-only advisories (its browser-mode mocker and worker
+  pool); they don't ship in the image and are revisited when npm resolves Vitest 4's peer dependencies.
+
 ---
 
 ## 4. Folder structure
@@ -446,17 +478,21 @@ car-accessories-nbo-backend/
 │   ├── server.ts                    # listen + graceful shutdown
 │   ├── config/   env.ts, constants.ts
 │   ├── lib/      prisma.ts, logger.ts, openapi.ts, api-router.ts, mailer.ts, storage.ts, audit.ts
-│   ├── middleware/ auth.ts, validate.ts, error-handler.ts, not-found.ts, rate-limit.ts, cache.ts, upload.ts
+│   ├── middleware/ auth.ts, origin.ts, validate.ts, error-handler.ts, not-found.ts, rate-limit.ts, cache.ts,
+│   │             upload.ts
 │   ├── utils/    api-error.ts, async-handler.ts, response.ts, pagination.ts, slug.ts, zod.ts,
 │   │             money.ts, sequence.ts, phone.ts, pricing.ts, file-type.ts
-│   ├── modules/  system, auth, users, customers, categories, brands, vehicles, products, product-images,
-│   │             inventory, cart, wishlist, coupons, checkout, orders, delivery, reviews,
-│   │             notifications, audit, settings, reports
+│   ├── modules/  system, auth, users, customers, addresses, categories, brands, vehicles, products,
+│   │             product-images, inventory, cart, wishlist, coupons, checkout, orders, delivery, reviews,
+│   │             notifications, settings, banners, home, reports, audit
 │   ├── routes/index.ts              # mounts every module router under /api/v1
 │   └── generated/prisma/            # Prisma client (generated, gitignored)
-├── tests/                           # setup, helpers (db reset, factories, auth), cross-module flows
+├── tests/                           # setup, helpers, route sweep (routes.test.ts), security tests
 ├── docs/ARCHITECTURE.md
-├── .github/workflows/ci.yml
+├── .github/workflows/ci.yml, deploy.yml
+├── scripts/deploy.sh, backup.sh   # run on the server
+├── deploy/Caddyfile.carapi
+├── DEPLOY.md
 ├── Dockerfile, docker-compose.yml, .env.example
 └── package.json
 ```
@@ -558,6 +594,19 @@ car-accessories-nbo-backend/
 - [x] Reports: role-tailored dashboard, sales/revenue, best sellers, monthly, stock value, customers (Nairobi days)
 - [x] Tests: 21 new (settings, banners and home, notifications, reviews, customers, reports and their role guards)
 
-### Phase 10 — Testing, security and API documentation
+### Phase 10 — Testing, security and API documentation ✅
 
-- [ ] Coverage of failure paths across modules, security review, OpenAPI polish, deploy job and DEPLOY.md
+- [x] Security review and fixes: Origin check on cookie-only auth endpoints, sign-in limit on every docs route,
+      review-writing limit, guards run before validation everywhere, `https://` URLs enforced in production,
+      SRI on the docs UI, 4xx mapping for malformed requests, production warning when SMTP is missing,
+      dependency audit (production clean)
+- [x] Route sweep tests over all 168 routes (auth, customer/staff separation, 103 wrong-role checks, no 500 on
+      nonsense input) plus security tests (CSRF, CORS, headers, rate limits, malformed input, no secrets in
+      responses)
+- [x] OpenAPI: access line and 400/401/403/404/413/429 responses per route from the guards, shared `Error` schema
+- [x] Deploy: `scripts/deploy.sh` (with rollback hint), `scripts/backup.sh`, Caddy block, manual GitHub Actions
+      deploy (CI first, pinned SSH host key), [DEPLOY.md](../DEPLOY.md); API port moved to 4300 (4200 is Spa
+      Supplies on the shared server)
+- [x] Audit log viewer `GET /admin/audit-logs` (Super Admin, Admin): filters by entity, staff member, action or
+      prefix, and Nairobi day; the writes were audited since Phase 3 but could not be read
+- [x] Tests: 15 new (290 total)
