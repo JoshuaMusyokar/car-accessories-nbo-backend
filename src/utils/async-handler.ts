@@ -1,0 +1,13 @@
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+
+/**
+ * Express 5 already forwards rejected promises to the error handler; this
+ * wrapper keeps handlers explicit and typed, and is safe to use either way.
+ */
+export function asyncHandler<Req extends Request = Request>(
+  fn: (req: Req, res: Response, next: NextFunction) => Promise<unknown> | unknown,
+): RequestHandler {
+  return (req, res, next) => {
+    Promise.resolve(fn(req as Req, res, next)).catch(next);
+  };
+}

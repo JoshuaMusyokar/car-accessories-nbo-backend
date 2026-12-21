@@ -1,1 +1,103 @@
-# car-accessories-nbo-backend
+# Car Accessories NBO — Backend API
+
+REST API for **Car Accessories NBO**, a Nairobi shop selling premium car accessories (seat covers, floor mats,
+steering wheel covers, organisers, chargers, sunshades, fragrances, exterior and vehicle-specific accessories).
+
+It serves two clients:
+
+| Repo                             | Purpose                                                                          |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| `car-accessories-nbo-storefront` | Customer site (mobile-first): catalogue, cart, checkout, orders, account         |
+| `car-accessories-nbo-admin`      | Staff dashboard: products, stock, orders, payments, delivery, customers, reports |
+
+**Stack:** Node 22 · Express 5 · TypeScript · Prisma 7 · PostgreSQL 16 · Zod 4 · Vitest
+
+The full design (modules, database schema, roles, roadmap and progress) is in
+**[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+---
+
+## Getting started
+
+Requirements: Node.js 22+, Docker (for Postgres), npm.
+
+```bash
+cp .env.example .env
+docker compose up -d postgres          # Postgres on 127.0.0.1:5442
+docker compose exec postgres createdb -U can can_test   # test database (once)
+npm install                            # also generates the Prisma client
+npm run db:migrate                     # apply migrations
+npm run dev                            # http://localhost:4000
+```
+
+Check it is running:
+
+```bash
+curl http://localhost:4000/health
+```
+
+API docs (development): <http://localhost:4000/api/docs>.
+
+### Using a Postgres you already have
+
+Point `DATABASE_URL` and `DATABASE_URL_TEST` in `.env` at two **separate** databases. The test suite empties every
+table in `DATABASE_URL_TEST` and refuses to run if it is the same as `DATABASE_URL`.
+
+### Ports
+
+Chosen so this stack can run on the same server as the other client projects:
+
+| Setting              | Default | Used for                                                   |
+| -------------------- | ------- | ---------------------------------------------------------- |
+| `PORT`               | `4000`  | `npm run dev` / `npm start`                                |
+| `POSTGRES_HOST_PORT` | `5442`  | Postgres published on 127.0.0.1 by docker compose          |
+| `API_PORT`           | `4200`  | API container published on 127.0.0.1 (`docker compose up`) |
+
+## Scripts
+
+| Script                            | What it does                                                          |
+| --------------------------------- | --------------------------------------------------------------------- |
+| `npm run dev`                     | Start with reload (tsx watch)                                         |
+| `npm run build` / `npm start`     | Compile to `dist/` / run the compiled server                          |
+| `npm run typecheck`               | TypeScript, no output                                                 |
+| `npm run lint`                    | ESLint                                                                |
+| `npm run format` / `format:check` | Prettier                                                              |
+| `npm test`                        | Vitest against `DATABASE_URL_TEST` (migrations applied automatically) |
+| `npm run db:migrate`              | Create/apply migrations in development                                |
+| `npm run db:deploy`               | Apply migrations (production)                                         |
+| `npm run db:studio`               | Prisma Studio                                                         |
+
+## Testing
+
+```bash
+npm test
+```
+
+Tests run against a real PostgreSQL database (`DATABASE_URL_TEST`), one file at a time, with every table emptied
+before each file. Stock, money and order logic is tested against real transactions, not mocks.
+
+Before a change is considered done: `npm run typecheck && npm run lint && npm run format:check && npm test`.
+CI (GitHub Actions) runs the same checks plus `npm run build` on every push and pull request.
+
+## API conventions
+
+- Base path `/api/v1`. Success: `{ "success": true, "data": …, "meta"?: { page, limit, total, totalPages } }`.
+- Errors: `{ "success": false, "error": { "code", "message", "details"?: [{ "path", "message" }] } }` with codes
+  `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409,
+  `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL_ERROR` 500.
+- Every response carries an `x-request-id` (send your own to correlate logs).
+- Prices are in KES.
+
+## Running with Docker
+
+```bash
+cp .env.example .env    # set a strong POSTGRES_PASSWORD
+docker compose up -d --build
+```
+
+The API container applies pending migrations on start, then serves on `127.0.0.1:${API_PORT}`. Put Caddy (or
+Nginx) in front of it for HTTPS. A deploy guide arrives in Phase 10.
+
+## Project status
+
+See the roadmap checklist in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#5-roadmap-and-status).

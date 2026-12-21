@@ -1,0 +1,39 @@
+# Development: `docker compose up -d postgres`, then `npm run dev`.
+# Server:      `docker compose up -d --build` (API + Postgres).
+# Both containers publish on 127.0.0.1 only; a reverse proxy (Caddy) on the
+# host serves the API publicly over HTTPS.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-can}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-can_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - '127.0.0.1:${POSTGRES_HOST_PORT:-5442}:5432'
+
+  api:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-can}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-can_dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 20s
+    ports:
+      - '127.0.0.1:${API_PORT:-4200}:4000'
+
+volumes:
+  pgdata:
