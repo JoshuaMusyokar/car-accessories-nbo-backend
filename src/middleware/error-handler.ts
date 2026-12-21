@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from 'express';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import { isProduction } from '../config/env.ts';
 import { Prisma } from '../generated/prisma/client.ts';
@@ -57,10 +58,20 @@ function uniqueFields(meta: Record<string, unknown> | undefined): string[] {
   return [];
 }
 
+function fromMulter(err: multer.MulterError): ApiError {
+  if (err.code === 'LIMIT_FILE_SIZE') return new ApiError('PAYLOAD_TOO_LARGE', 'File is too large');
+  if (err.code === 'LIMIT_FILE_COUNT') return new ApiError('VALIDATION_ERROR', 'Too many files');
+  if (err.code === 'LIMIT_UNEXPECTED_FILE') {
+    return new ApiError('VALIDATION_ERROR', `Unexpected file field '${err.field ?? ''}'`);
+  }
+  return new ApiError('VALIDATION_ERROR', err.message);
+}
+
 /** Turns anything thrown into the API's error shape. Unknown errors become a generic 500. */
 export function toApiError(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
   if (err instanceof ZodError) return fromZod(err);
+  if (err instanceof multer.MulterError) return fromMulter(err);
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     const mapped = fromPrisma(err);
     if (mapped) return mapped;

@@ -1,3 +1,6 @@
+import os from 'node:os';
+import path from 'node:path';
+
 /** Points the app at the test database with safe defaults. Used by global and per-file setup. */
 export function applyTestEnv(): void {
   try {
@@ -22,5 +25,6 @@ export function applyTestEnv(): void {
     JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdefghijklmnop',
     SMTP_HOST: '',
     LOG_LEVEL: 'silent',
+    UPLOAD_DIR: path.join(os.tmpdir(), 'can-test-uploads'),
   });
 }

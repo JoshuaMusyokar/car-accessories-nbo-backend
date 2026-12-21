@@ -67,3 +67,29 @@ export const LINK_PATHS = {
   resetPassword: '/reset-password',
   setPassword: '/set-password',
 } as const;
+
+/**
+ * Every image upload is stored as WebP at three widths so phones never
+ * download the large one: `url` (1600), `mediumUrl` (800), `thumbUrl` (400).
+ */
+export const IMAGES = {
+  widths: { large: 1600, medium: 800, thumb: 400 },
+  webpQuality: 80,
+  allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  maxFilesPerRequest: 8,
+  maxPerProduct: 12,
+} as const;
+
+/** Used when the store settings row is missing (tests, fresh databases). */
+export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+
+export const CATALOG = {
+  /** Top level, child, grandchild. The storefront menu shows two levels. */
+  maxCategoryDepth: 3,
+  /** Products per bulk action request. */
+  maxBulkIds: 200,
+  relatedLimit: 8,
+  suggestLimit: 8,
+  /** A product view from the same IP is counted once per window. */
+  viewDebounceMs: 30 * 60_000,
+} as const;

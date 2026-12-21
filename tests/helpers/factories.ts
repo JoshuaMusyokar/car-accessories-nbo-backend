@@ -9,38 +9,86 @@ const PASSWORD_HASH = bcrypt.hashSync(PASSWORD, 12);
 let n = 0;
 const next = () => `${Date.now().toString(36)}${(n++).toString(36)}`;
 
-export async function createCategory(overrides: { name?: string; parentId?: string } = {}) {
+export async function createCategory(
+  overrides: Partial<{
+    name: string;
+    slug: string;
+    parentId: string;
+    status: 'ACTIVE' | 'INACTIVE';
+    sortOrder: number;
+  }> = {},
+) {
   const id = next();
   return prisma.category.create({
     data: {
       name: overrides.name ?? `Category ${id}`,
-      slug: `category-${id}`,
+      slug: overrides.slug ?? `category-${id}`,
       parentId: overrides.parentId,
+      status: overrides.status,
+      sortOrder: overrides.sortOrder,
     },
+  });
+}
+
+export async function createBrand(overrides: Partial<{ name: string; slug: string }> = {}) {
+  const id = next();
+  return prisma.brand.create({
+    data: { name: overrides.name ?? `Brand ${id}`, slug: overrides.slug ?? `brand-${id}` },
+  });
+}
+
+/** A make with the given models (slugs derived from the names). */
+export async function createMake(name?: string, models: string[] = []) {
+  const id = next();
+  const makeName = name ?? `Make ${id}`;
+  const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return prisma.vehicleMake.create({
+    data: {
+      name: makeName,
+      slug: slugOf(makeName),
+      models: { create: models.map((m) => ({ name: m, slug: slugOf(m) })) },
+    },
+    include: { models: true },
   });
 }
 
 export async function createProduct(
   overrides: Partial<{
+    name: string;
+    slug: string;
+    sku: string;
     price: number;
     discountPrice: number | null;
+    discountStartsAt: Date | null;
+    discountEndsAt: Date | null;
+    costPrice: number;
     stockQuantity: number;
+    lowStockThreshold: number | null;
     categoryId: string;
+    brandId: string | null;
     status: 'DRAFT' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+    isUniversal: boolean;
+    isFeatured: boolean;
+    isBestSeller: boolean;
+    soldCount: number;
+    publishedAt: Date;
+    fitments: { makeId: string; modelId?: string | null; yearFrom?: number; yearTo?: number }[];
   }> = {},
 ) {
   const id = next();
   const categoryId = overrides.categoryId ?? (await createCategory()).id;
+  const { fitments, ...rest } = overrides;
   return prisma.product.create({
     data: {
       name: `Product ${id}`,
       slug: `product-${id}`,
       sku: `SKU-${id}`.toUpperCase(),
-      price: overrides.price ?? 1000,
-      discountPrice: overrides.discountPrice ?? null,
-      stockQuantity: overrides.stockQuantity ?? 10,
-      status: overrides.status ?? 'ACTIVE',
+      price: 1000,
+      stockQuantity: 10,
+      status: 'ACTIVE',
+      ...rest,
       categoryId,
+      fitments: fitments?.length ? { create: fitments } : undefined,
     },
   });
 }

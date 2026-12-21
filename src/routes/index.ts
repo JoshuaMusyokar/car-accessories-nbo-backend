@@ -3,8 +3,17 @@ import type { ApiRouter } from '../lib/api-router.ts';
 import { noStore } from '../middleware/cache.ts';
 import type { Limiters } from '../middleware/rate-limit.ts';
 import { adminAuthRoutes, authRoutes } from '../modules/auth/auth.routes.ts';
+import { adminBrandsRoutes, brandsRoutes } from '../modules/brands/brands.routes.ts';
+import {
+  adminCategoriesRoutes,
+  categoriesRoutes,
+} from '../modules/categories/categories.routes.ts';
+import { inventoryRoutes } from '../modules/inventory/inventory.routes.ts';
+import { productImagesRoutes } from '../modules/product-images/product-images.routes.ts';
+import { adminProductsRoutes, productsRoutes } from '../modules/products/products.routes.ts';
 import { systemRoutes } from '../modules/system/system.routes.ts';
 import { usersRoutes } from '../modules/users/users.routes.ts';
+import { adminVehiclesRoutes, vehiclesRoutes } from '../modules/vehicles/vehicles.routes.ts';
 
 /**
  * Mounted at /api/v1. Every module contributes ApiRouters; each is mounted at
@@ -20,6 +29,17 @@ export function apiRoutes(limiters: Limiters): Router {
     authRoutes(limiters),
     adminAuthRoutes(limiters),
     usersRoutes(),
+    // Catalogue: storefront reads, then admin management.
+    categoriesRoutes(),
+    brandsRoutes(),
+    vehiclesRoutes(),
+    productsRoutes(),
+    adminCategoriesRoutes(),
+    adminBrandsRoutes(),
+    adminVehiclesRoutes(),
+    adminProductsRoutes(),
+    productImagesRoutes(),
+    inventoryRoutes(),
   ];
   for (const m of modules) router.use(m.path, m.router);
 

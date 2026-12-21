@@ -21,3 +21,13 @@ export const nullableText = (max: number) =>
     .max(max)
     .nullish()
     .transform((v) => (v == null || v === '' ? null : v));
+
+/** KES amount with at most 2 decimals (sent as a JSON number, e.g. 4999 or 4999.5). */
+export const moneyField = z
+  .number()
+  .nonnegative()
+  .max(99_999_999)
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'At most 2 decimal places');
+
+/** ISO 8601 date-time with a timezone (e.g. 2026-12-24T00:00:00+03:00), as a Date. */
+export const isoDateTime = z.iso.datetime({ offset: true }).transform((v) => new Date(v));

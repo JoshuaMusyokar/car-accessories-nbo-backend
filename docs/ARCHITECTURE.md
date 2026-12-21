@@ -109,7 +109,8 @@ Health: `GET /health` (DB ping). Docs: `GET /api/docs` (admin login required in 
 - Error codes: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409
   (also "out of stock", "coupon used up"), `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL_ERROR` 500.
 - JSON camelCase; IDs are cuid strings; products and categories are addressed by `slug` publicly.
-- Pagination `?page=1&limit=24` (max 100). Sorting `?sort=newest|price_asc|price_desc|name_asc|popular|rating`.
+- Pagination `?page=1&limit=24` (max 100). Sorting `?sort=relevance|newest|price_asc|price_desc|popular|rating|name_asc`
+  (admin also `updated`, `stock_asc`, `stock_desc`).
 - Dates ISO 8601 UTC; reports group days in `Africa/Nairobi`.
 - Money: KES, 2 decimals, returned as numbers; the frontend formats `KSh 4,999`.
 - `PATCH` for partial updates, `PUT` only for singletons (settings).
@@ -164,6 +165,47 @@ always filters by their own `userId`; a wrong ID answers 404, never 403, so IDs 
 - **Audit log**: staff sign-ins and every staff-account change, with before/after values and IP.
 - **API docs** in production require HTTP Basic sign-in as an active Super Admin or Admin.
 - Expired sessions and old email tokens are deleted daily by the server.
+
+### Catalogue
+
+- **Visibility**: the storefront shows products with status `ACTIVE` whose category is active and has only active
+  ancestors. Deactivating a category hides its whole branch. `DRAFT`, `INACTIVE` and `ARCHIVED` products are admin
+  only; admin lists hide `ARCHIVED` unless asked.
+- **Categories**: up to 3 levels; moves are checked for loops and depth; names are unique within a parent; a category
+  with subcategories cannot be deleted, and one with products only with `?reassignTo=` (products move in the same
+  transaction). Counts on the storefront tree include subcategories.
+- **Variants**: each colour or size is its own product. `POST /admin/products/:id/duplicate` copies one (new SKU
+  `…-COPY`, new slug, images and fitments copied, no stock, `DRAFT`).
+- **Pricing** (`utils/pricing.ts`, the single rule for responses, SQL filters and later checkout): the sale price
+  applies when set, below the price, and inside its optional start/end window. Responses give `price` (what the
+  customer pays now), `originalPrice`, `onSale`, `discountPercent` (rounded down) and `saleEndsAt`. Price filters
+  and price sorting use the same rule in SQL, so a sale item sorts by its sale price.
+- **Search and filters** (`GET /products`): `q` (every word must match name, SKU or brand; trigram-indexed, ranked by
+  similarity), `category` (with subcategories), `brand` (one or more), `make`/`model`/`year` (products fitting that
+  vehicle, plus universal products; a fitment without a model fits every model, missing years are open-ended),
+  `minPrice`/`maxPrice`, `onSale`, `inStock`, `featured`, `bestSeller`. Out-of-stock products always come last.
+  Unknown slugs return an empty page rather than an error.
+- **Fitment**: `isUniversal` products match every vehicle. When fitments are sent without `isUniversal`, the product
+  becomes universal exactly when the list is empty. Each model must belong to its make.
+- **Stock** is never edited directly: opening stock on create, then `POST /admin/inventory/adjustments` (restock,
+  return, damage, stock-take), later orders. Rows are locked in id order, every change writes an
+  `InventoryTransaction`, stock cannot go below zero, and a batch is all or nothing.
+- **Low-stock alerts**: when a change takes stock to or below the product's threshold (or the store default, 5), or
+  to zero, every active Super Admin, Admin and Inventory Manager gets a `LOW_STOCK` notification. Only the crossing
+  alerts, not every later sale. The storefront shows `stockStatus` (`IN_STOCK`, `LOW_STOCK`, `OUT_OF_STOCK`) and,
+  when low, `lowStockQuantity` ("Only 3 left"), never the exact stock otherwise.
+- **Deleting**: `DELETE /admin/products/:id` archives. `?hard=true` deletes permanently, needs Admin or Super Admin,
+  and is refused for products that have ever been ordered. Brands, makes and models in use cannot be deleted.
+- **Images**: JPG, PNG or WebP, up to 5 MB each, 8 per request and 12 per product. The type is checked from the
+  file's magic bytes as well as the declared type; Sharp re-encodes everything (EXIF rotation applied, metadata
+  dropped) to WebP at 1600, 800 and 400 px under random names in `UPLOAD_DIR`, served at `/uploads` with a one-year
+  immutable cache. The first image becomes the main image; deleting the main image promotes the next. Category
+  images and brand/make logos use the same pipeline.
+- **Bulk actions** (`PATCH /admin/products/bulk`, up to 200 ids, one transaction): activate, deactivate, draft,
+  archive, feature/unfeature, best seller on/off, set category, set brand, apply a percent discount (rounded to whole
+  shillings, with an optional window) or clear it.
+- **Audit**: every catalogue, image and stock write is in the audit log with before/after values.
+- **Views**: `POST /products/:slug/view` counts once per IP per 30 minutes (in memory) and feeds the `popular` sort.
 
 ### Mobile-first decisions (the storefront is used mostly on phones)
 
@@ -320,11 +362,17 @@ car-accessories-nbo-backend/
 - [x] Tests: 70 new (registration, sign-in, rate limits, rotation and theft detection, verification, resets, roles,
       staff management incl. a concurrency test, docs protection)
 
-### Phase 4 — Categories, brands and product management
+### Phase 4 — Categories, brands and product management ✅
 
-- [ ] Category tree, brands, vehicle makes/models and fitment
-- [ ] Product CRUD, discounts, featured/best seller, archive vs delete, search/filter/sort/pagination, related
-- [ ] Image uploads (magic-byte validation, WebP 400/800/1600), inventory adjustments + ledger, low-stock alerts
+- [x] Category tree (3 levels, reorder, safe moves and deletes), brands, vehicle makes/models and product fitment
+- [x] Product CRUD, discounts with time windows, featured/best seller, archive vs delete, duplicate, bulk actions
+- [x] Storefront search/filter/sort/pagination (sale-aware prices, vehicle fitment), product page, related, suggest,
+      view counting
+- [x] Image uploads (magic-byte validation, WebP 400/800/1600, main image, reorder, alt text) for products,
+      category images and brand/make logos
+- [x] Inventory adjustments with a locked, all-or-nothing ledger; low-stock list and alerts
+- [x] Tests: 58 new (pricing, storage, categories, brands, vehicles, storefront and admin products, images,
+      inventory and alerts)
 
 ### Phase 5 — Shopping cart and wishlist
 

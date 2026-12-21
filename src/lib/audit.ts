@@ -23,7 +23,16 @@ const SECRET_KEYS = /password|token|secret|hash/i;
 /** Drops anything that looks like a secret, as a second line of defence. */
 function scrub(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(scrub);
-  if (value && typeof value === 'object' && !(value instanceof Date)) {
+  // Decimal, Date and similar: store their JSON form ("4999.5", ISO dates).
+  if (
+    value &&
+    typeof value === 'object' &&
+    'toJSON' in value &&
+    typeof value.toJSON === 'function'
+  ) {
+    return value.toJSON();
+  }
+  if (value && typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value)
         .filter(([key]) => !SECRET_KEYS.test(key))

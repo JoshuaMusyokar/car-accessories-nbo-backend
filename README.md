@@ -97,6 +97,17 @@ CI (GitHub Actions) runs the same checks plus `npm run build` on every push and 
 
 Full design: [docs/ARCHITECTURE.md › Authentication](docs/ARCHITECTURE.md#authentication).
 
+## Catalogue (summary)
+
+- Storefront: `GET /api/v1/products` (search, filters incl. "fits my car", sorting), `/products/:slug`,
+  `/products/:slug/related`, `/products/suggest?q=`, `/categories`, `/brands`, `/vehicles/makes`.
+- Admin: `/api/v1/admin/products` (CRUD, bulk actions, duplicate, low stock), `/admin/products/:id/images`,
+  `/admin/categories`, `/admin/brands`, `/admin/vehicles`, `/admin/inventory` (stock adjustments and ledger).
+- Uploaded images are stored as WebP (1600/800/400 px) in `UPLOAD_DIR` and served at `/uploads`; in Docker that
+  folder is the `uploads` volume, so back it up with the database.
+
+Full rules: [docs/ARCHITECTURE.md › Catalogue](docs/ARCHITECTURE.md#catalogue).
+
 ## API conventions
 
 - Base path `/api/v1`. Success: `{ "success": true, "data": …, "meta"?: { page, limit, total, totalPages } }`.

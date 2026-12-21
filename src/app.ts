@@ -9,6 +9,7 @@ import { env, isProduction, isTest, urls } from './config/env.ts';
 import { logger } from './lib/logger.ts';
 import { getOpenApiDocument, swaggerHtml, swaggerInitJs } from './lib/openapi.ts';
 import { pingDatabase } from './lib/prisma.ts';
+import { UPLOADS_ROUTE, uploadRoot } from './lib/storage.ts';
 import { errorHandler } from './middleware/error-handler.ts';
 import { notFoundHandler } from './middleware/not-found.ts';
 import { createLimiters } from './middleware/rate-limit.ts';
@@ -103,6 +104,18 @@ export function createApp(options: AppOptions = {}): Express {
     res.type('application/javascript').send(swaggerInitJs),
   );
   app.get('/api/docs/openapi.json', docsGuard, (_req, res) => res.json(getOpenApiDocument()));
+
+  // Uploaded images. File names are random and never reused, so they can be cached for a year.
+  app.use(
+    UPLOADS_ROUTE,
+    express.static(uploadRoot, {
+      index: false,
+      dotfiles: 'deny',
+      redirect: false,
+      immutable: true,
+      maxAge: '365d',
+    }),
+  );
 
   app.use(API_PREFIX, apiRoutes(limiters));
 

@@ -38,6 +38,10 @@ const envSchema = z.object({
   SMTP_USER: z.preprocess(blankToUndefined, z.string().optional()),
   SMTP_PASS: z.preprocess(blankToUndefined, z.string().optional()),
   MAIL_FROM: z.string().default('Car Accessories NBO <no-reply@caraccessoriesnbo.co.ke>'),
+  /** Where uploaded images are written (a Docker volume in production). */
+  UPLOAD_DIR: z.string().default('./uploads'),
+  /** Per-file upload limit in megabytes. */
+  MAX_UPLOAD_MB: z.coerce.number().positive().max(20).default(5),
   /**
    * Shared secret the storefront's server sends as `x-internal-key` so its
    * page rendering (a few shared hosting IPs) is not caught by the per-IP
