@@ -13,6 +13,7 @@ import {
   type ErrorDetail,
 } from '../../utils/api-error.ts';
 import { formatKes, fromCents, sumCents, toCents, toDecimal } from '../../utils/money.ts';
+import { nairobiDaysAhead } from '../../utils/dates.ts';
 import { nextOrderNumber } from '../../utils/sequence.ts';
 import { ownAddress } from '../addresses/addresses.service.ts';
 import type { CartCouponDto, CartItemDto, CartRow, PricedLine } from '../cart/cart.mapper.ts';
@@ -438,7 +439,14 @@ export async function placeOrder(
           create: { toStatus: 'PENDING', note: 'Order placed', changedById: owner.userId },
         },
         delivery: {
-          create: { method: body.deliveryMethod, zoneId: delivery.zone?.id ?? null },
+          create: {
+            method: body.deliveryMethod,
+            zoneId: delivery.zone?.id ?? null,
+            // The latest day promised by the zone (a Nairobi date); staff can change it.
+            estimatedDeliveryDate: delivery.zone
+              ? nairobiDaysAhead(delivery.zone.estimatedDaysMax)
+              : null,
+          },
         },
       },
     });

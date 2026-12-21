@@ -126,6 +126,14 @@ Full rules: [docs/ARCHITECTURE.md › Cart, wishlist and coupons](docs/ARCHITECT
 
 Full rules: [docs/ARCHITECTURE.md › Checkout and orders](docs/ARCHITECTURE.md#checkout-and-orders).
 
+## Delivery (summary)
+
+- Public: `GET /api/v1/delivery/zones`, `GET /api/v1/delivery/zones/match?county=…&town=…`.
+- Admin: `/api/v1/admin/delivery/zones` (zones and fees), `/api/v1/admin/deliveries` (dispatch board: rider,
+  tracking, status; dispatching and delivering move the order too).
+
+Full rules: [docs/ARCHITECTURE.md › Delivery](docs/ARCHITECTURE.md#delivery).
+
 ## API conventions
 
 - Base path `/api/v1`. Success: `{ "success": true, "data": …, "meta"?: { page, limit, total, totalPages } }`.

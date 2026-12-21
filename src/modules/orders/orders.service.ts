@@ -4,6 +4,7 @@ import { logger } from '../../lib/logger.ts';
 import { sendMailSafely } from '../../lib/mailer.ts';
 import { prisma, type Db } from '../../lib/prisma.ts';
 import { conflict, notFound } from '../../utils/api-error.ts';
+import { nairobiDayRange } from '../../utils/dates.ts';
 import { buildMeta, toSkipTake, type PageMeta } from '../../utils/pagination.ts';
 import { loadStoreRules, type StoreRules } from '../settings/settings.store.ts';
 import { orderStatusEmail } from './orders.emails.ts';
@@ -22,7 +23,6 @@ import {
   type OrderSummaryDto,
 } from './orders.mapper.ts';
 import {
-  nairobiDayStart,
   type AdminOrdersQuery,
   type CancelOrderBody,
   type MyOrdersQuery,
@@ -52,7 +52,7 @@ export async function loadOrder(db: Db, where: Prisma.OrderWhereUniqueInput): Pr
 }
 
 /** Emails the customer about a status change, after the change has committed. */
-function emailStatus(o: OrderRow, rules: StoreRules): void {
+export function emailStatus(o: OrderRow, rules: StoreRules): void {
   const email = orderStatusEmail(customerView(o, rules), o.userId === null);
   if (email) sendMailSafely(email);
 }
@@ -148,8 +148,8 @@ function adminWhere(q: AdminOrdersQuery): Prisma.OrderWhereInput {
       ],
     });
   }
-  if (q.from) and.push({ placedAt: { gte: nairobiDayStart(q.from) } });
-  if (q.to) and.push({ placedAt: { lt: new Date(nairobiDayStart(q.to).getTime() + 86_400_000) } });
+  if (q.from) and.push({ placedAt: { gte: nairobiDayRange(q.from).gte } });
+  if (q.to) and.push({ placedAt: { lt: nairobiDayRange(q.to).lt } });
   return {
     AND: and,
     status: q.status?.length ? { in: q.status } : undefined,

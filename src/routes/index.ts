@@ -13,6 +13,11 @@ import {
   adminCategoriesRoutes,
   categoriesRoutes,
 } from '../modules/categories/categories.routes.ts';
+import {
+  adminDeliveriesRoutes,
+  adminZonesRoutes,
+  deliveryRoutes,
+} from '../modules/delivery/delivery.routes.ts';
 import { adminOrdersRoutes, ordersRoutes } from '../modules/orders/orders.routes.ts';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes.ts';
 import { productImagesRoutes } from '../modules/product-images/product-images.routes.ts';
@@ -55,6 +60,10 @@ export function apiRoutes(limiters: Limiters): Router {
     checkoutRoutes(limiters),
     ordersRoutes(limiters),
     adminOrdersRoutes(),
+    // Delivery.
+    deliveryRoutes(),
+    adminZonesRoutes(),
+    adminDeliveriesRoutes(),
   ];
   for (const m of modules) router.use(m.path, m.router);
 

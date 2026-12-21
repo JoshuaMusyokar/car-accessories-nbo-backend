@@ -36,9 +36,6 @@ export const trackOrderQuery = z.object({ number: orderNumber, phone });
 /** A calendar day (YYYY-MM-DD) in Nairobi time. */
 const day = z.iso.date();
 
-/** Start of a Nairobi calendar day. */
-export const nairobiDayStart = (d: string) => new Date(`${d}T00:00:00+03:00`);
-
 export const adminOrdersQuery = paginationQuery.extend({
   /** Order number, customer name, phone or email. */
   q: z.string().trim().min(1).max(100).optional(),

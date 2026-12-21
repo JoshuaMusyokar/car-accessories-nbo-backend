@@ -276,6 +276,31 @@ always filters by their own `userId`; a wrong ID answers 404, never 403, so IDs 
   format), filter by status (several), payment, method, guest/account and Nairobi date range, sort by date or
   total; `/admin/orders/counts` for the status tabs (plus delivered-but-unpaid orders to chase).
 
+### Delivery
+
+- **Zones** (`/admin/delivery/zones`; Super Admin and Admin change them, all staff read): name, county, the towns
+  or estates covered (none = the whole county), fee, an optional free-delivery threshold (overrides the
+  store-wide one), estimated days and display order. Two active zones in one county cannot share a town, and a
+  county has at most one county-wide zone, so address matching is never ambiguous. Fee changes apply to new
+  orders only (orders keep the fee they were charged). A zone an order has used cannot be deleted, only
+  deactivated; deleting an unused zone just clears it from saved addresses.
+- **Public** (cacheable): `GET /delivery/zones`, and `GET /delivery/zones/match?county=&town=` for "Delivery to
+  Westlands: KSh 300, today or tomorrow" on product pages.
+- **Delivery records**: one per order, created at checkout with the zone and an estimated date (the zone's latest
+  day, as a Nairobi date). The dispatch board (`/admin/deliveries`; all staff read, order staff change) shows
+  who, where, the address, and what the rider collects (the total while unpaid, 0 once paid or cancelled);
+  filters: open work, a day's run sheet by estimated date, status, zone, method, and search by order number,
+  customer, phone, rider or tracking reference.
+- **Assignment** (`PATCH /admin/deliveries/:id`): courier, rider name and phone, tracking reference, estimated
+  date, internal notes. Customers see the rider only while the order is on its way, never the notes.
+- **Status** (`PATCH /admin/deliveries/:id/status`): PENDING → SCHEDULED → DISPATCHED → IN_TRANSIT → DELIVERED;
+  FAILED can be rescheduled, dispatched again or RETURNED. The order follows: dispatching ships it (it must be
+  READY_FOR_DISPATCH, else 409), DELIVERED completes it, each with the order's own history, notification and
+  email (the dispatch email names the rider). FAILED notifies and emails the customer. Pickup deliveries only go
+  PENDING → DELIVERED (collected, once the order is ready). For a cancelled or refunded order only RETURNED is
+  possible; cancelling the order is what restocks it. Moving the order itself (Phase 6) keeps the delivery in
+  step the other way.
+
 ### Mobile-first decisions (the storefront is used mostly on phones)
 
 - **Lean list payloads**: product cards return only what a card shows (name, slug, price, discount, rating,
@@ -471,9 +496,15 @@ car-accessories-nbo-backend/
 - No payment integration (client decision). Staff mark orders paid/refunded in the admin (Phase 6), with an optional
   reference note; customers see `paymentInstructions` from settings.
 
-### Phase 8 — Delivery management
+### Phase 8 — Delivery management ✅
 
-- [ ] Delivery zones and fees (admin-configurable), pickup, delivery records, rider/courier, status tracking
+- [x] Admin delivery zones with town-overlap checks, reorder, safe delete; public zone list and place lookup
+- [x] Delivery records with estimated dates, rider/courier assignment, dispatch board with run-sheet filters and
+      amount to collect
+- [x] Delivery status flow kept in step with the order (dispatch ships, delivered completes), failed-delivery
+      notice, pickup collection, returns for cancelled orders; rider shown to customers while on the way
+- [x] Tests: 8 new (public zones, zone admin and overlaps, roles, full dispatch-to-doorstep run, failed
+      attempts, pickup, returns, dispatch board filters)
 
 ### Phase 9 — Administration and analytics
 

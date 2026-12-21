@@ -68,6 +68,11 @@ export function orderStatusEmail(o: OrderDto, isGuest: boolean): MailMessage | n
       ...(o.status === 'SHIPPED' && o.delivery?.trackingReference
         ? [`Tracking reference: ${o.delivery.trackingReference}`]
         : []),
+      ...(o.status === 'SHIPPED' && o.delivery?.riderName
+        ? [
+            `Your rider: ${o.delivery.riderName}${o.delivery.riderPhone ? ` (${o.delivery.riderPhone})` : ''}`,
+          ]
+        : []),
     ],
     { label: 'View your order', url: customerOrderUrl(o.orderNumber, isGuest) },
     'Questions about your order? Reply to this email or call us.',
@@ -86,5 +91,23 @@ export function newOrderAlertEmail(to: string, o: OrderDto): MailMessage {
     ],
     { label: 'Open in the admin', url: `${urls.admin}/orders/${o.id}` },
     'Payment is collected directly: mark the order paid in the admin once received.',
+  );
+}
+
+export function deliveryFailedEmail(
+  o: OrderDto,
+  isGuest: boolean,
+  note: string | null,
+): MailMessage {
+  return emailLayout(
+    o.customer.email,
+    `We could not deliver order ${o.orderNumber} – ${APP_NAME}`,
+    [
+      `Hi ${o.customer.name},`,
+      'Our rider was not able to deliver your order today. We will contact you to arrange a new time.',
+      ...(note ? [note] : []),
+    ],
+    { label: 'View your order', url: customerOrderUrl(o.orderNumber, isGuest) },
+    'You can also reply to this email or call us to reschedule.',
   );
 }

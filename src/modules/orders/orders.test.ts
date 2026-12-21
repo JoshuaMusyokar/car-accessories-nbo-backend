@@ -1,14 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../../tests/helpers/db.ts';
-import {
-  createCoupon,
-  createProduct,
-  createSettings,
-  createZone,
-} from '../../../tests/helpers/factories.ts';
+import { createCoupon, createSettings } from '../../../tests/helpers/factories.ts';
 import { customerAuth, makeApp, staffAuth } from '../../../tests/helpers/http.ts';
+import { placeTestOrder } from '../../../tests/helpers/orders.ts';
 import { testOutbox } from '../../lib/mailer.ts';
 import { prisma } from '../../lib/prisma.ts';
 
@@ -18,41 +13,7 @@ beforeEach(async () => {
   testOutbox.length = 0;
 });
 
-const address = {
-  recipientName: 'Achieng Test',
-  phone: '0711 222 333',
-  county: 'Nairobi',
-  town: 'Westlands',
-};
-const contact = { fullName: 'Achieng Test', email: 'achieng@example.com', phone: '0711222333' };
-
-/** Places an order through the API (as a customer when `header` is given, else as a guest). */
-async function order(
-  opts: { header?: string; quantity?: number; coupon?: string; pickup?: boolean } = {},
-) {
-  const zone =
-    (await prisma.deliveryZone.findFirst()) ?? (await createZone({ towns: ['Westlands'] }));
-  const product = await createProduct({ price: 1000, stockQuantity: 10 });
-  let add = request(app).post('/api/v1/cart/items');
-  if (opts.header) add = add.set('Authorization', opts.header);
-  const cart = await add.send({ productId: product.id, quantity: opts.quantity ?? 2 });
-  const token = cart.body.data.cartToken as string | null;
-  const auth = (req: request.Test) => {
-    if (opts.header) req = req.set('Authorization', opts.header);
-    if (token) req = req.set('x-cart-token', token);
-    return req;
-  };
-  if (opts.coupon) await auth(request(app).post('/api/v1/cart/coupon')).send({ code: opts.coupon });
-  const res = await auth(request(app).post('/api/v1/checkout'))
-    .set('Idempotency-Key', randomUUID())
-    .send(
-      opts.pickup
-        ? { deliveryMethod: 'PICKUP', contact }
-        : { address, contact, deliveryZoneId: zone.id },
-    );
-  if (res.status !== 201) throw new Error(JSON.stringify(res.body));
-  return { order: res.body.data, product };
-}
+const order = (opts: Parameters<typeof placeTestOrder>[1] = {}) => placeTestOrder(app, opts);
 
 const stock = async (id: string) =>
   (await prisma.product.findUniqueOrThrow({ where: { id } })).stockQuantity;

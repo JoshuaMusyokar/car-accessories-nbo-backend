@@ -60,6 +60,9 @@ export interface OrderDeliveryDto {
   estimatedDaysMin: number | null;
   estimatedDaysMax: number | null;
   courierName: string | null;
+  /** Rider name and phone, shown only while the order is on its way. */
+  riderName: string | null;
+  riderPhone: string | null;
   trackingReference: string | null;
   estimatedDeliveryDate: string | null;
   dispatchedAt: string | null;
@@ -127,12 +130,15 @@ function itemDto(i: OrderRow['items'][number]): OrderItemDto {
 function deliveryDto(o: OrderRow): OrderDeliveryDto | null {
   const d = o.delivery;
   if (!d) return null;
+  const onTheWay = d.status === 'DISPATCHED' || d.status === 'IN_TRANSIT';
   return {
     status: d.status,
     zoneName: d.zone?.name ?? null,
     estimatedDaysMin: d.zone?.estimatedDaysMin ?? null,
     estimatedDaysMax: d.zone?.estimatedDaysMax ?? null,
     courierName: d.courierName,
+    riderName: onTheWay ? d.riderName : null,
+    riderPhone: onTheWay ? d.riderPhone : null,
     trackingReference: d.trackingReference,
     estimatedDeliveryDate: iso(d.estimatedDeliveryDate),
     dispatchedAt: iso(d.dispatchedAt),
