@@ -430,6 +430,9 @@ shop directly (on delivery or in store); staff then mark the order paid in the a
   back).
 - Order numbers come from `Counter` inside the order transaction (no duplicates under concurrency).
 - Rate limiters run before validation, so malformed requests count towards the limit too.
+- The storefront's sign-in relay calls `/auth/*` from its own server and reports the shopper's address in
+  `x-client-ip`. The header becomes `req.ip` (rate limits, sessions, audit) only on requests carrying a valid
+  `x-internal-key` and only if it is a single valid IP; otherwise it is ignored (`middleware/client-ip.ts`).
 - Reports (Phase 9) read `Order`/`OrderItem` rows (revenue = orders marked paid and not refunded), never cached counters.
 
 ### Security measures
@@ -511,7 +514,7 @@ car-accessories-nbo-backend/
 - [x] Pino logging with request IDs and secret redaction
 - [x] Error envelope + mapping (Zod, Prisma P2002/P2025/P2003, malformed JSON, oversized body)
 - [x] Validation middleware and `createApiRouter` (Zod → validation + OpenAPI)
-- [x] helmet, CORS allowlist, hpp, body limit, per-IP rate limit (storefront server exempt with shared key)
+- [x] helmet, CORS allowlist, hpp, body limit, per-IP rate limit (storefront server exempt with shared key; relayed sign-ins keep the shopper's IP)
 - [x] `/health` with DB ping, `GET /api/v1`, Swagger UI at `/api/docs` (off in production until Phase 3)
 - [x] Graceful shutdown
 - [x] Dockerfile, docker-compose (API + Postgres), GitHub Actions CI

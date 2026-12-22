@@ -12,6 +12,7 @@ import { pingDatabase } from './lib/prisma.ts';
 import { UPLOADS_ROUTE, uploadRoot } from './lib/storage.ts';
 import { errorHandler } from './middleware/error-handler.ts';
 import { notFoundHandler } from './middleware/not-found.ts';
+import { clientIp } from './middleware/client-ip.ts';
 import { createLimiters } from './middleware/rate-limit.ts';
 import { verifyDocsCredentials } from './modules/auth/auth.service.ts';
 import { apiRoutes } from './routes/index.ts';
@@ -31,6 +32,8 @@ export function createApp(options: AppOptions = {}): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // exactly one reverse proxy (Caddy or Nginx) in front
   app.set('query parser', 'extended');
+  // Before logging and rate limits: relayed sign-ins carry the shopper's IP (see client-ip.ts).
+  app.use(clientIp(env.INTERNAL_API_KEY));
 
   app.use(
     pinoHttp({
