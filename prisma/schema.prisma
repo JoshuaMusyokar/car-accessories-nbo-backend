@@ -1,0 +1,735 @@
+// Car Accessories NBO — e-commerce database.
+// Design notes and integrity rules: docs/ARCHITECTURE.md, section 3.
+// Some constraints live in SQL migrations, not here (Prisma cannot express them):
+//   CHECK constraints (stock >= 0, rating 1–5, positive quantities, discount < price),
+//   partial unique indexes (one primary image, one default address) and the pg_trgm extension.
+// Money: Decimal(12,2) in KES. Times are stored in UTC.
+// No payment integration: customers pay the shop directly; staff record payment on the order.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Identity ────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  INVENTORY_MANAGER
+  ORDER_MANAGER
+  CUSTOMER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+/// Customers and staff share one table; the role decides what they can reach.
+model User {
+  id              String     @id @default(cuid())
+  fullName        String
+  /// Stored lower-case.
+  email           String     @unique
+  /// Normalised international digits, e.g. 254712345678.
+  phone           String?    @unique
+  passwordHash    String
+  role            UserRole   @default(CUSTOMER)
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  sessions              Session[]
+  authTokens            AuthToken[]
+  addresses             Address[]
+  cart                  Cart?
+  wishlist              WishlistItem[]
+  orders                Order[]
+  reviews               Review[]
+  notifications         Notification[]
+  couponRedemptions     CouponRedemption[]
+  statusChanges         OrderStatusHistory[]
+  inventoryTransactions InventoryTransaction[]
+  auditLogs             AuditLog[]
+
+  @@index([role, status])
+  @@index([createdAt])
+  @@index([fullName(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_fullName_trgm_idx")
+}
+
+/// Which app a session belongs to. Storefront and admin sessions use separate
+/// cookies and token audiences, so one can never be exchanged for the other.
+enum SessionClient {
+  STOREFRONT
+  ADMIN
+}
+
+/// One row per refresh token. Rotation keeps the familyId; reusing a rotated
+/// token revokes the whole family (stolen-token detection).
+model Session {
+  id         String        @id @default(cuid())
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the refresh token; the token itself is never stored.
+  tokenHash  String        @unique
+  familyId   String
+  client     SessionClient @default(STOREFRONT)
+  userAgent  String?
+  ip         String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedAt DateTime?
+  createdAt  DateTime      @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+/// Single-use, short-lived tokens sent by email. Stored hashed.
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([userId, type])
+}
+
+model Address {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label          String? // "Home", "Office"
+  recipientName  String
+  phone          String
+  county         String
+  town           String
+  /// Estate / neighbourhood.
+  area           String?
+  /// Street, building, house number.
+  street         String?
+  landmark       String?
+  notes          String?
+  deliveryZoneId String?
+  deliveryZone   DeliveryZone? @relation(fields: [deliveryZoneId], references: [id], onDelete: SetNull)
+  isDefault      Boolean       @default(false)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([userId])
+}
+
+// ─── Catalogue ───────────────────────────────────────────────────────────────
+
+enum CatalogStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Category {
+  id              String        @id @default(cuid())
+  name            String
+  slug            String        @unique
+  description     String?
+  imageUrl        String?
+  parentId        String?
+  parent          Category?     @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children        Category[]    @relation("CategoryTree")
+  status          CatalogStatus @default(ACTIVE)
+  isFeatured      Boolean       @default(false)
+  sortOrder       Int           @default(0)
+  metaTitle       String?
+  metaDescription String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  products        Product[]
+
+  @@unique([parentId, name])
+  @@index([parentId, sortOrder])
+  @@index([status, isFeatured])
+}
+
+model Brand {
+  id          String        @id @default(cuid())
+  name        String        @unique
+  slug        String        @unique
+  logoUrl     String?
+  description String?
+  status      CatalogStatus @default(ACTIVE)
+  isFeatured  Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  products    Product[]
+}
+
+/// Vehicle makes/models, for vehicle-specific accessories ("fits your car").
+model VehicleMake {
+  id         String           @id @default(cuid())
+  name       String           @unique
+  slug       String           @unique
+  logoUrl    String?
+  isFeatured Boolean          @default(false)
+  sortOrder  Int              @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  models     VehicleModel[]
+  fitments   ProductFitment[]
+}
+
+model VehicleModel {
+  id        String           @id @default(cuid())
+  makeId    String
+  make      VehicleMake      @relation(fields: [makeId], references: [id], onDelete: Restrict)
+  name      String
+  slug      String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  fitments  ProductFitment[]
+
+  @@unique([makeId, name])
+  @@unique([makeId, slug])
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+model Product {
+  id                String        @id @default(cuid())
+  name              String
+  slug              String        @unique
+  sku               String        @unique
+  shortDescription  String?
+  description       String?
+  price             Decimal       @db.Decimal(12, 2)
+  /// Sale price; must be below price. Active within the optional window.
+  discountPrice     Decimal?      @db.Decimal(12, 2)
+  discountStartsAt  DateTime?
+  discountEndsAt    DateTime?
+  /// Admin only (margin reports). Never in public responses.
+  costPrice         Decimal?      @db.Decimal(12, 2)
+  categoryId        String
+  category          Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brandId           String?
+  brand             Brand?        @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  stockQuantity     Int           @default(0)
+  lowStockThreshold Int?
+  status            ProductStatus @default(DRAFT)
+  isFeatured        Boolean       @default(false)
+  isBestSeller      Boolean       @default(false)
+  /// Card ribbon such as "Hot Deal" or "Top Rated".
+  badge             String?
+  /// Fits every vehicle (matches any make/model filter).
+  isUniversal       Boolean       @default(true)
+  /// Key/value specifications: [{ "label": "Material", "value": "PU leather" }].
+  specs             Json?
+  weightGrams       Int?
+  ratingAverage     Decimal       @default(0) @db.Decimal(3, 2)
+  ratingCount       Int           @default(0)
+  soldCount         Int           @default(0)
+  viewCount         Int           @default(0)
+  metaTitle         String?
+  metaDescription   String?
+  publishedAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  images                ProductImage[]
+  fitments              ProductFitment[]
+  cartItems             CartItem[]
+  wishlistItems         WishlistItem[]
+  orderItems            OrderItem[]
+  reviews               Review[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([status, categoryId])
+  @@index([status, brandId])
+  @@index([status, isFeatured])
+  @@index([status, isBestSeller])
+  @@index([status, createdAt])
+  @@index([price])
+  @@index([stockQuantity])
+  // Trigram search (ILIKE '%q%'); needs the pg_trgm extension, created in a SQL migration.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_name_trgm_idx")
+  @@index([sku(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_sku_trgm_idx")
+}
+
+/// "Main image" = the row with isPrimary (one per product, enforced in SQL).
+/// Each upload is stored as WebP at three widths for responsive images.
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// 1600px
+  url       String
+  /// 800px
+  mediumUrl String
+  /// 400px
+  thumbUrl  String
+  alt       String?
+  isPrimary Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([productId, sortOrder])
+}
+
+model ProductFitment {
+  id        String        @id @default(cuid())
+  productId String
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  makeId    String
+  make      VehicleMake   @relation(fields: [makeId], references: [id], onDelete: Restrict)
+  /// Null = every model of the make.
+  modelId   String?
+  model     VehicleModel? @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  yearFrom  Int?
+  yearTo    Int?
+  notes     String?
+  createdAt DateTime      @default(now())
+
+  @@index([productId])
+  @@index([makeId, modelId])
+}
+
+// ─── Shopping ────────────────────────────────────────────────────────────────
+
+/// A cart belongs to a customer or, before sign-in, to a guest token.
+/// Prices are not stored here: they are read live from Product.
+model Cart {
+  id         String     @id @default(cuid())
+  userId     String?    @unique
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestToken String?    @unique
+  couponId   String?
+  coupon     Coupon?    @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  expiresAt  DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  items      CartItem[]
+
+  @@index([expiresAt])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, productId])
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+}
+
+enum CouponType {
+  PERCENTAGE
+  FIXED_AMOUNT
+  FREE_DELIVERY
+}
+
+model Coupon {
+  id               String             @id @default(cuid())
+  /// Stored upper-case.
+  code             String             @unique
+  description      String?
+  type             CouponType
+  /// Percent (0–100) for PERCENTAGE, KES for FIXED_AMOUNT, unused for FREE_DELIVERY.
+  value            Decimal            @default(0) @db.Decimal(12, 2)
+  minSubtotal      Decimal?           @db.Decimal(12, 2)
+  /// Cap for PERCENTAGE coupons.
+  maxDiscount      Decimal?           @db.Decimal(12, 2)
+  startsAt         DateTime?
+  endsAt           DateTime?
+  usageLimit       Int?
+  perCustomerLimit Int?
+  usedCount        Int                @default(0)
+  isActive         Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  carts            Cart[]
+  redemptions      CouponRedemption[]
+}
+
+model CouponRedemption {
+  id        String   @id @default(cuid())
+  couponId  String
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  orderId   String   @unique
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  amount    Decimal  @db.Decimal(12, 2)
+  createdAt DateTime @default(now())
+
+  @@index([couponId, userId])
+}
+
+// ─── Orders and delivery ─────────────────────────────────────────────────────
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  READY_FOR_DISPATCH
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+/// Set by staff. There is no online payment: customers pay the shop directly.
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+enum DeliveryMethod {
+  DELIVERY
+  PICKUP
+}
+
+model Order {
+  id               String         @id @default(cuid())
+  /// e.g. CAN-2612-00042
+  orderNumber      String         @unique
+  /// Null for guest checkout.
+  userId           String?
+  user             User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  customerName     String
+  customerEmail    String
+  customerPhone    String
+  subtotal         Decimal        @db.Decimal(12, 2)
+  discountTotal    Decimal        @default(0) @db.Decimal(12, 2)
+  deliveryFee      Decimal        @default(0) @db.Decimal(12, 2)
+  totalAmount      Decimal        @db.Decimal(12, 2)
+  couponCode       String?
+  status           OrderStatus    @default(PENDING)
+  paymentStatus    PaymentStatus  @default(UNPAID)
+  /// Optional note staff enter when marking paid (e.g. an M-Pesa code they received).
+  paymentReference String?
+  paidAt           DateTime?
+  deliveryMethod   DeliveryMethod @default(DELIVERY)
+  /// Snapshot: { recipientName, phone, county, town, area, street, landmark, notes }.
+  deliveryAddress  Json?
+  customerNotes    String?
+  /// Admin only.
+  adminNotes       String?
+  /// Client-sent key: a retried checkout returns the same order.
+  idempotencyKey   String?        @unique
+  /// Set when reserved stock goes back (cancel/refund), so it happens once.
+  stockReleasedAt  DateTime?
+  placedAt         DateTime       @default(now())
+  cancelledAt      DateTime?
+  deliveredAt      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  items                 OrderItem[]
+  statusHistory         OrderStatusHistory[]
+  delivery              Delivery?
+  couponRedemption      CouponRedemption?
+  reviews               Review[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentStatus])
+  @@index([createdAt])
+  @@index([customerPhone])
+  @@index([orderNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "Order_orderNumber_trgm_idx")
+  @@index([customerName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Order_customerName_trgm_idx")
+}
+
+/// Snapshots: later product edits never change past orders.
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String
+  sku         String
+  imageUrl    String?
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  quantity    Int
+  subtotal    Decimal  @db.Decimal(12, 2)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model OrderStatusHistory {
+  id          String       @id @default(cuid())
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus  OrderStatus?
+  toStatus    OrderStatus
+  note        String?
+  changedById String?
+  changedBy   User?        @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+/// Admin-configured delivery areas and fees (never hardcoded).
+model DeliveryZone {
+  id                    String     @id @default(cuid())
+  name                  String     @unique
+  county                String
+  /// Towns/areas this zone covers, for matching an address.
+  towns                 String[]
+  description           String?
+  fee                   Decimal    @db.Decimal(12, 2)
+  freeDeliveryThreshold Decimal?   @db.Decimal(12, 2)
+  estimatedDaysMin      Int        @default(0)
+  estimatedDaysMax      Int        @default(1)
+  isActive              Boolean    @default(true)
+  sortOrder             Int        @default(0)
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+  addresses             Address[]
+  deliveries            Delivery[]
+
+  @@index([isActive, sortOrder])
+}
+
+enum DeliveryStatus {
+  PENDING
+  SCHEDULED
+  DISPATCHED
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+  RETURNED
+}
+
+model Delivery {
+  id                    String         @id @default(cuid())
+  orderId               String         @unique
+  order                 Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  zoneId                String?
+  zone                  DeliveryZone?  @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  method                DeliveryMethod
+  status                DeliveryStatus @default(PENDING)
+  /// Own rider, G4S, Wells Fargo, matatu parcel…
+  courierName           String?
+  riderName             String?
+  riderPhone            String?
+  trackingReference     String?
+  estimatedDeliveryDate DateTime?
+  dispatchedAt          DateTime?
+  deliveredAt           DateTime?
+  notes                 String?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@index([status])
+}
+
+// ─── Engagement and operations ───────────────────────────────────────────────
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Review {
+  id                 String       @id @default(cuid())
+  productId          String
+  product            Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId             String
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderId            String?
+  order              Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  rating             Int
+  title              String?
+  comment            String?
+  status             ReviewStatus @default(PENDING)
+  isVerifiedPurchase Boolean      @default(false)
+  adminReply         String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@unique([productId, userId])
+  @@index([productId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+enum InventoryTransactionType {
+  RESTOCK
+  SALE
+  ORDER_CANCELLED
+  RETURN
+  ADJUSTMENT
+  DAMAGE
+}
+
+/// Stock ledger: every change to Product.stockQuantity writes one row.
+model InventoryTransaction {
+  id             String                   @id @default(cuid())
+  productId      String
+  product        Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type           InventoryTransactionType
+  quantityChange Int
+  quantityAfter  Int
+  orderId        String?
+  order          Order?                   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  reason         String?
+  createdById    String?
+  createdBy      User?                    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime                 @default(now())
+
+  @@index([productId, createdAt])
+  @@index([orderId])
+}
+
+enum NotificationType {
+  NEW_ORDER
+  ORDER_STATUS
+  ORDER_CANCELLED
+  LOW_STOCK
+  NEW_REVIEW
+  SYSTEM
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String
+  link      String?
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+/// Every administrative write. Secrets are never stored in `changes`.
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  /// e.g. "product.update", "order.status", "order.mark_paid"
+  action     String
+  entityType String
+  entityId   String?
+  /// { before, after } of the changed fields.
+  changes    Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+}
+
+/// Singleton (id = "default"), created by the seed.
+model StoreSetting {
+  id                          String        @id @default("default")
+  storeName                   String
+  tagline                     String?
+  logoUrl                     String?
+  phone                       String?
+  altPhone                    String?
+  whatsappNumber              String?
+  email                       String?
+  /// Where new-order alerts go (falls back to email).
+  orderAlertEmail             String?
+  address                     String?
+  city                        String?
+  mapUrl                      String?
+  /// [{ "days": "Mon–Sat", "hours": "8:00–18:00" }]
+  openingHours                Json?
+  /// { facebook, instagram, tiktok, youtube }
+  socialLinks                 Json?
+  currency                    String        @default("KES")
+  /// Shown at checkout and on the order confirmation (e.g. "Pay on delivery…"). Display text only.
+  paymentInstructions         String?
+  allowGuestCheckout          Boolean       @default(true)
+  pickupEnabled               Boolean       @default(true)
+  pickupAddress               String?
+  freeDeliveryThreshold       Decimal?      @db.Decimal(12, 2)
+  defaultLowStockThreshold    Int           @default(5)
+  /// Order statuses in which a customer may still cancel.
+  customerCancellableStatuses OrderStatus[] @default([PENDING, CONFIRMED])
+  /// Trust bar items, e.g. ["Free Delivery Across Kenya", "Genuine Products"].
+  highlights                  String[]
+  metaTitle                   String?
+  metaDescription             String?
+  updatedAt                   DateTime      @updatedAt
+}
+
+enum BannerPlacement {
+  HERO
+  PROMO
+}
+
+model Banner {
+  id             String          @id @default(cuid())
+  title          String
+  subtitle       String?
+  kicker         String?
+  imageUrl       String?
+  mobileImageUrl String?
+  ctaLabel       String?
+  ctaLink        String?
+  placement      BannerPlacement @default(HERO)
+  isActive       Boolean         @default(true)
+  sortOrder      Int             @default(0)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([placement, isActive, sortOrder])
+}
+
+/// Atomic counters (order numbers).
+model Counter {
+  key   String @id
+  value Int    @default(0)
+}

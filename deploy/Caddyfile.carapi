@@ -1,0 +1,22 @@
+# Append to /etc/caddy/Caddyfile, then: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# Caddy obtains the HTTPS certificate itself once DNS points at the server.
+# Replace the host name if the API lives elsewhere; keep the port in step with API_PORT in .env.
+api.caraccessoriesnbo.co.ke {
+	encode zstd gzip
+	# Image uploads are at most MAX_UPLOAD_MB (5 MB) per file, up to 8 files.
+	request_body {
+		max_size 45MB
+	}
+	# Security headers (HSTS included) come from the API itself (helmet).
+	reverse_proxy 127.0.0.1:4300 {
+		# Caddy replaces any client-sent X-Forwarded-For with the real address; the API
+		# trusts exactly one proxy hop, so rate limits apply per visitor.
+		transport http {
+			read_timeout 60s
+		}
+	}
+	log {
+		output file /var/log/caddy/carapi.log
+		format json
+	}
+}

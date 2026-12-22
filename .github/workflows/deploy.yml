@@ -1,0 +1,58 @@
+name: Deploy
+
+# Manual: Actions → Deploy → Run workflow, then pick the branch or tag to ship.
+# CI runs first; the server then pulls that ref, rebuilds and waits for /health
+# (scripts/deploy.sh). Set up once (see DEPLOY.md › Deploying from GitHub):
+#   Repository variables: DEPLOY_HOST, DEPLOY_USER, DEPLOY_PATH
+#   Environment "production" secrets: DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    # Add required reviewers to this environment in the repository settings to gate deploys.
+    environment: production
+    timeout-minutes: 20
+    env:
+      REF: ${{ github.ref_name }}
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/srv/car-accessories-nbo/backend' }}
+    steps:
+      - name: Check the inputs
+        run: |
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Unexpected ref name: $REF"; exit 1; }
+          [[ -n "$DEPLOY_HOST" && -n "$DEPLOY_USER" ]] || { echo "Set the DEPLOY_HOST and DEPLOY_USER repository variables"; exit 1; }
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pinned host key (ssh-keyscan output saved as a secret): no trust-on-first-use.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy on the server
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_PATH' && ./scripts/deploy.sh '$REF'"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "sourceMap": false
+  },
+  "include": ["src", "prisma/seed.ts", "prisma/seed-data.ts"],
+  "exclude": ["**/*.test.ts", "tests"]
+}
