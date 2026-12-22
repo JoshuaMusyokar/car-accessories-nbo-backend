@@ -300,6 +300,15 @@ describe('deliveries', () => {
       .get(`/api/v1/admin/deliveries/${delivery.id}`)
       .set('Authorization', staff.header);
     expect(res.body.data.nextStatuses).toEqual(['RETURNED']);
+    // Goods still out on a cancelled order are work to do until they come back.
+    const openIds = async () =>
+      (
+        await request(app)
+          .get('/api/v1/admin/deliveries')
+          .query({ open: 'true' })
+          .set('Authorization', staff.header)
+      ).body.data.map((d: { id: string }) => d.id);
+    expect(await openIds()).toEqual([delivery.id]);
     expect(
       (
         await request(app)
@@ -316,6 +325,7 @@ describe('deliveries', () => {
       status: 'RETURNED',
       order: { status: 'CANCELLED', amountToCollect: 0 },
     });
+    expect(await openIds()).toEqual([]);
   });
 
   it('lists the dispatch board with filters, and only order staff change it', async () => {

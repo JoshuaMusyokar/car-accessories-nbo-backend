@@ -230,6 +230,8 @@ const FLOW: Record<DeliveryStatus, DeliveryStatus[]> = {
 };
 
 const CLOSED_ORDER: OrderStatus[] = ['CANCELLED', 'REFUNDED'];
+/** The goods have left the shop and have not reached the customer. */
+const GOODS_OUT: DeliveryStatus[] = ['DISPATCHED', 'IN_TRANSIT', 'FAILED'];
 
 export function nextDeliveryStatuses(
   d: { status: DeliveryStatus; method: 'DELIVERY' | 'PICKUP' },
@@ -237,7 +239,7 @@ export function nextDeliveryStatuses(
 ): DeliveryStatus[] {
   if (CLOSED_ORDER.includes(orderStatus)) {
     // Goods already out come back; nothing else happens to a cancelled order's delivery.
-    return ['DISPATCHED', 'IN_TRANSIT', 'FAILED'].includes(d.status) ? ['RETURNED'] : [];
+    return GOODS_OUT.includes(d.status) ? ['RETURNED'] : [];
   }
   // Pickup: the only step is the customer collecting it.
   if (d.method === 'PICKUP') return d.status === 'PENDING' ? ['DELIVERED'] : [];
@@ -261,9 +263,16 @@ function deliveriesWhere(q: DeliveriesQuery): Prisma.DeliveryWhereInput {
     });
   }
   if (q.open) {
+    // Work still to do: the same rule as nextDeliveryStatuses. A cancelled or refunded order's delivery is done
+    // unless the goods are still out (sent out, on the way or failed): those must come back to the shop.
     and.push({
-      status: { notIn: ['DELIVERED', 'RETURNED'] },
-      order: { status: { notIn: CLOSED_ORDER } },
+      OR: [
+        {
+          status: { notIn: ['DELIVERED', 'RETURNED'] },
+          order: { status: { notIn: CLOSED_ORDER } },
+        },
+        { status: { in: GOODS_OUT }, order: { status: { in: CLOSED_ORDER } } },
+      ],
     });
   }
   if (q.date) and.push({ estimatedDeliveryDate: nairobiDayRange(q.date) });
