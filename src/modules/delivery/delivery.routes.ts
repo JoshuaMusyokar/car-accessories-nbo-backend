@@ -96,7 +96,7 @@ export function adminDeliveriesRoutes(): ApiRouter {
     {
       summary: 'List deliveries',
       description:
-        "`open=true` for work still to do, `date` for a day's run sheet (by estimated date), `sort=estimated` for the soonest first. Each row says what the rider collects.",
+        "`open=true` for work still to do (including goods out on a cancelled order, which must come back), `date` for a day's run sheet (by estimated date), `sort=estimated` for the soonest first. Each row says what the rider collects.",
       query: deliveriesQuery,
       guard: read,
     },

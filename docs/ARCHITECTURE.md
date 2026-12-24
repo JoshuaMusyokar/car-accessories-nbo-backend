@@ -290,7 +290,7 @@ always filters by their own `userId`; a wrong ID answers 404, never 403, so IDs 
 - **Delivery records**: one per order, created at checkout with the zone and an estimated date (the zone's latest
   day, as a Nairobi date). The dispatch board (`/admin/deliveries`; all staff read, order staff change) shows
   who, where, the address, and what the rider collects (the total while unpaid, 0 once paid or cancelled);
-  filters: open work, a day's run sheet by estimated date, status, zone, method, and search by order number,
+  filters: open work (including goods still out on a cancelled order, to be returned), a day's run sheet by estimated date, status, zone, method, and search by order number,
   customer, phone, rider or tracking reference.
 - **Assignment** (`PATCH /admin/deliveries/:id`): courier, rider name and phone, tracking reference, estimated
   date, internal notes. Customers see the rider only while the order is on its way, never the notes.

@@ -86,7 +86,10 @@ export const deliveriesQuery = paginationQuery.extend({
   status: queryList.pipe(z.array(deliveryStatus)).optional(),
   zoneId: entityId.optional(),
   method: deliveryMethod.optional(),
-  /** Still to do: not delivered, failed-and-closed or returned, and the order not cancelled. */
+  /**
+   * Still to do: not delivered or returned and the order still live; or, for a cancelled or refunded order, goods
+   * still out (sent out, on the way or failed) that must be returned to the shop.
+   */
   open: queryBoolean.optional(),
   /** Estimated for this Nairobi day (YYYY-MM-DD): the day's run sheet. */
   date: z.iso.date().optional(),
