@@ -27,9 +27,15 @@ Refresh tokens live in httpOnly cookies. Browsers only keep them reliably when t
 
 - **Recommended:** `caraccessoriesnbo.co.ke` (storefront), `admin.caraccessoriesnbo.co.ke` (admin),
   `api.caraccessoriesnbo.co.ke` (API). Keep `COOKIE_SAMESITE=lax`.
-- **Frontends on `*.vercel.app` (another site):** third-party cookies are blocked by Safari and increasingly by
-  Chrome. Either add an auth relay on each frontend (as done for Spa Supplies) or move to the shared domain.
-  `COOKIE_SAMESITE=none` works only where third-party cookies are allowed, so don't rely on it.
+- **Frontends on `*.vercel.app` for now (another site than the API):** set `STOREFRONT_URL` and `ADMIN_URL` to
+  the Vercel production addresses (not preview URLs, which change on every push and fail the CORS check) and
+  `COOKIE_SAMESITE=none`. The storefront signs in through its own relay, so shoppers stay signed in everywhere.
+  The admin calls the API directly, so its sign-in cookie is third-party: browsers that block those (Safari on
+  iPhone and Mac) sign staff out on every reload. Move the admin to `admin.caraccessoriesnbo.co.ke` when the domain
+  is ready, then go back to `COOKIE_SAMESITE=lax`.
+- **The API needs HTTPS in any case.** In production it refuses to start unless `STOREFRONT_URL`, `ADMIN_URL` and
+  `PUBLIC_API_URL` are `https://`, and HTTPS pages (Vercel) can't call an `http://` API. Point a hostname at the
+  server and add the Caddy block (`deploy/Caddyfile.carapi`) before the frontends go anywhere.
 
 `STOREFRONT_URL` and `ADMIN_URL` must be the exact origins (`https://…`, no path): CORS, the refresh/logout origin
 check and the links in emails use them.
