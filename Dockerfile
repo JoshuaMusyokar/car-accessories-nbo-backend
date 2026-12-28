@@ -2,6 +2,8 @@
 
 # ─── Build ──────────────────────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS build
+# Prisma checks for OpenSSL (slim images leave it out) when generating the client and running migrations.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
@@ -14,6 +16,7 @@ RUN npm run build && npm prune --omit=dev
 
 # ─── Runtime ────────────────────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     PORT=4000
 WORKDIR /app
